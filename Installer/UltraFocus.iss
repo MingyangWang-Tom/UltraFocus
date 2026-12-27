@@ -41,8 +41,8 @@ AppMutex=Local\UltraFocus.Tray
 
 [Messages]
 #ifdef TestBuild
-WelcomeLabel1=UltraFocus {#Version} - Local test build
-WelcomeLabel2=This build uses a test certificate. Windows will not recognize it as a trusted publisher.%n%nSetup installs UltraFocus and its private .NET runtime for your Windows account. Your profiles and schedules are kept during upgrades.
+WelcomeLabel1=UltraFocus {#Version} - Testing channel
+WelcomeLabel2=Windows cannot verify the publisher of this test build. Continue only if you trust the source and have checked the download.%n%nUltraFocus can notify you of new test and stable releases. You choose what to download and install manually.
 #else
 WelcomeLabel1=Welcome to UltraFocus
 WelcomeLabel2=Install UltraFocus {#Version} for your Windows account. The .NET runtime is included. Your profiles and schedules are kept during upgrades.%n%nFor website filtering, connect Chrome or Edge from Settings after setup.

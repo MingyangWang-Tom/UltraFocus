@@ -4,21 +4,50 @@ using System.Text.Json;
 
 namespace UltraFocus.Core;
 
-public sealed record Release(Version Version,Uri Download,long Size,string Digest)
+public sealed record Release(Version Version,Uri Download,long Size,string Digest,bool IsTest=false)
 {
     public const string Repo="MingyangWang-Tom/UltraFocus";
     public const string Latest="https://api.github.com/repos/"+Repo+"/releases/latest";
-    public string Page => $"https://github.com/{Repo}/releases/tag/v{Version}";
+    public const string Testing="https://api.github.com/repos/"+Repo+"/releases?per_page=100";
+    public string Tag => $"v{Version}"+(IsTest?"-test":"");
+    public string Page => $"https://github.com/{Repo}/releases/tag/{Tag}";
+    public bool AllowsInstall(bool testing) => !testing && !IsTest;
 
-    public static Release? Parse(string json,Version installed)
+    public static Release? Parse(string json,Version installed,bool testing=false)
     {
         using var doc=JsonDocument.Parse(json);
         var root=doc.RootElement;
-        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return null;
+        if (!testing) return Candidate(root,installed,false);
+        Release? best=null;
+        bool incomplete=false;
+        foreach(var item in root.EnumerateArray())
+        {
+            // The list includes unrelated previews and may contain partially uploaded releases.
+            try
+            {
+                var next=Candidate(item,installed,true);
+                if(next!=null && (best==null || next.Version>best.Version ||
+                    next.Version==best.Version && best.IsTest && !next.IsTest)) best=next;
+            }
+            catch(Exception ex) when(ex is InvalidDataException or InvalidOperationException or KeyNotFoundException or FormatException)
+            { incomplete=true; }
+        }
+        if(best==null && incomplete) throw new InvalidDataException("No usable installer in the release feed.");
+        return best;
+    }
+
+    static Release? Candidate(JsonElement root,Version installed,bool testing)
+    {
+        if (root.GetProperty("draft").GetBoolean()) return null;
+        bool preview=root.GetProperty("prerelease").GetBoolean();
+        if(preview && !testing) return null;
         string tag=root.GetProperty("tag_name").GetString() ?? "";
-        if (!tag.StartsWith('v') || !Version.TryParse(tag.AsSpan(1),out var v) ||
-            v.Build<0 || v.Revision!=-1 || tag!="v"+v || v<=installed) return null;
-        var name=$"UltraFocus-Setup-{v}.exe";
+        string suffix=preview?"-test":"";
+        if (!tag.StartsWith('v') || !tag.EndsWith(suffix,StringComparison.Ordinal) || tag.Length<=1+suffix.Length ||
+            !Version.TryParse(tag.AsSpan(1,tag.Length-1-suffix.Length),out var v) ||
+            v.Build<0 || v.Revision!=-1 || tag!="v"+v+suffix || v<installed ||
+            (v==installed && (!testing || preview))) return null;
+        var name=$"UltraFocus-Setup-{v}{suffix}.exe";
         var url=$"https://github.com/{Repo}/releases/download/{tag}/{name}";
         foreach(var asset in root.GetProperty("assets").EnumerateArray())
         {
@@ -27,17 +56,17 @@ public sealed record Release(Version Version,Uri Download,long Size,string Diges
             long bytes=asset.GetProperty("size").GetInt64();
             string hash=asset.GetProperty("digest").GetString() ?? "";
             if(bytes is >0 and <=314572800 && hash.Length==71 && hash.StartsWith("sha256:",StringComparison.Ordinal) &&
-                hash[7..].All(Uri.IsHexDigit)) return new(v,new Uri(url),bytes,hash[7..]);
+                hash[7..].All(Uri.IsHexDigit)) return new(v,new Uri(url),bytes,hash[7..],preview);
         }
         throw new InvalidDataException("This release has no verified Windows installer.");
     }
 
-    public static async Task<Release?> Check(HttpClient client,Version installed,CancellationToken token)
+    public static async Task<Release?> Check(HttpClient client,Version installed,CancellationToken token,bool testing=false)
     {
-        using var result=await client.GetAsync(Latest,token);
-        if (result.StatusCode==HttpStatusCode.NotFound) return null;
+        using var result=await client.GetAsync(testing?Testing:Latest,token);
+        if (!testing && result.StatusCode==HttpStatusCode.NotFound) return null;
         result.EnsureSuccessStatusCode();
-        return Parse(await result.Content.ReadAsStringAsync(token),installed);
+        return Parse(await result.Content.ReadAsStringAsync(token),installed,testing);
     }
 
     public static bool CanInstall(State data,DateTimeOffset now,TimeZoneInfo zone) =>

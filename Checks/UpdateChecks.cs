@@ -4,11 +4,11 @@ using System.Net;
 
 static class UpdateChecks
 {
-    sealed class Stub(HttpStatusCode status,string json) : HttpMessageHandler
+    sealed class Stub(HttpStatusCode status,string json,string endpoint=Release.Latest) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
         {
-            if (request.RequestUri?.AbsoluteUri!=Release.Latest) throw new Exception("Unexpected release endpoint");
+            if (request.RequestUri?.AbsoluteUri!=endpoint) throw new Exception("Unexpected release endpoint");
             return Task.FromResult(new HttpResponseMessage(status){Content=new StringContent(json)});
         }
     }
@@ -27,6 +27,30 @@ static class UpdateChecks
         using var latest=new HttpClient(new Stub(HttpStatusCode.OK,json));
         var update=await Release.Check(latest,installed,default) ?? throw new Exception("Missing release");
         check(update.Version==new Version(1,1,0) && update.Size==payload.Length,"new stable Windows release");
+        var test=json.Replace("\"prerelease\":false","\"prerelease\":true").Replace("1.1.0","1.2.0-test");
+        var malformed=test.Replace("1.2.0","1.3.0").Replace("github.com","example.org");
+        var draft=test.Replace("1.2.0","1.4.0").Replace("\"draft\":false","\"draft\":true");
+        string Feed(params string[] rows)=>"["+string.Join(",",rows)+"]";
+        using var previews=new HttpClient(new Stub(HttpStatusCode.OK,Feed(malformed,draft,test,json),Release.Testing));
+        var preview=await Release.Check(previews,installed,default,true) ?? throw new Exception("Missing test update");
+        check(preview.IsTest && preview.Version==new Version(1,2,0) &&
+            preview.Page==$"https://github.com/{Release.Repo}/releases/tag/v1.2.0-test",
+            "testing feed selects the newest compatible prerelease and its exact page");
+        check(!preview.AllowsInstall(true) && !preview.AllowsInstall(false) && !update.AllowsInstall(true) &&
+            update.AllowsInstall(false),"only stable clients can install stable updates in-app");
+        check(Release.Parse(test,installed)==null,"stable channel ignores test releases");
+        check(Release.Parse(Feed(test),new Version(1,2,0),true)==null,"skip the installed test version");
+        check(Release.Parse(Feed(),installed,true)==null,"empty testing feed");
+        var promoted=json.Replace("1.1.0","1.2.0");
+        check(Release.Parse(Feed(test,promoted),installed,true)?.IsTest==false &&
+            Release.Parse(Feed(promoted,test),new Version(1,2,0),true)?.IsTest==false,
+            "prefer stable promotion of a test version regardless of order");
+        check(Release.Parse(Feed(draft,test.Replace("-test","-beta"),test.Replace("1.2.0","0.9.9")),installed,true)==null,
+            "ignore testing drafts, unrelated previews and old versions");
+        bool invalid=false;
+        try { Release.Parse(Feed(malformed),installed,true); }
+        catch(InvalidDataException) { invalid=true; }
+        check(invalid,"reject testing asset outside the official release path");
         check(Release.Parse(json,new(1,1,0))==null && Release.Parse(json,new(2,0,0))==null,"ignore same and older versions");
         check(Release.Parse(json.Replace("false","true"),installed)==null &&
             Release.Parse(json.Replace("v1.1.0","v1.1.0-beta"),installed)==null,"skip drafts and previews");

@@ -52,7 +52,7 @@ public partial class Shell : Window
         {
             if (data.Active!=null) return;
             if (page=="Complete") Reveal();
-            else if (update!=null) { page="Settings"; Draw(); Reveal(); }
+            else if (update!=null && !Snoozed) { page="Settings"; Draw(); Reveal(); }
         };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open UltraFocus", null, (_, _) => Reveal());
@@ -284,13 +284,19 @@ public partial class Shell : Window
                     shell.data.Mode=Enforcement.WindowGuard;
                     shell.canUpdate=true;
                     shell.automatic=true;
-                    shell.update=new(new Version(1,1,0),new Uri(Release.Latest),512,"");
-                    shell.updateStatus="Version 1.1.0 is available.";
+                    shell.update=new(new Version(1,1,0),new Uri(Release.Latest),512,"",TestBuild);
+                    shell.updateStatus=TestBuild?"Testing release v1.1.0-test is available.":"Stable release v1.1.0 is available.";
                     shell.Draw();
-                    var offer=Screen("Updates");
+                    var offer=Screen(TestBuild?"TestingUpdates":"Updates");
                     if(!Descendants(offer).OfType<Button>().Any(b=>Equals(b.Content,"View release")) ||
                         Descendants(offer).OfType<Button>().Any(b=>Equals(b.Content,"Install update") && b.Visibility==Visibility.Visible)==TestBuild)
                         throw new InvalidOperationException("Release actions do not match the signing channel.");
+                    Click("Remind me later");
+                    if(!shell.Snoozed || shell.updateBadge?.Visibility!=Visibility.Collapsed)
+                        throw new InvalidOperationException("Update reminder failed to hide the badge.");
+                    shell.update=shell.update with {Version=new Version(1,2,0)};
+                    if(shell.Snoozed) throw new InvalidOperationException("Reminder hid a newer version.");
+                    shell.reminder=null;
                     shell.canUpdate=false;
                     shell.update=null;
                     shell.updateStatus="";

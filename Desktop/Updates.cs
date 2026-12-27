@@ -17,7 +17,11 @@ public partial class Shell
     };
     static string SkipChecks => Path.Combine(Home,"no-update-checks");
     static string UpdateFolder => Path.Combine(Home,"Updates");
-    static string LastCheck => Path.Combine(Home,"last-update-check");
+    static string LastCheck => Path.Combine(Home,TestBuild?"last-test-update-check":"last-update-check");
+    static string ReminderFile => Path.Combine(Home,"update-reminder.json");
+    sealed record Reminder(string Tag,DateTimeOffset Until);
+    Reminder? reminder;
+    bool Snoozed => reminder!=null && update?.Tag==reminder.Tag && reminder.Until>DateTimeOffset.UtcNow;
     readonly CancellationTokenSource updatesLifetime=new();
     DateTime nextCheck;
     bool canUpdate,automatic,checking,downloading,announced;
@@ -37,27 +41,41 @@ public partial class Shell
             if(File.Exists(LastCheck)) nextCheck=File.GetLastWriteTimeUtc(LastCheck).AddDays(1);
             if(nextCheck>DateTime.UtcNow.AddDays(1)) nextCheck=default;
             File.Delete(Path.Combine(UpdateFolder,"UltraFocus-Setup.exe"));
+            if (File.Exists(ReminderFile)) reminder=Json.Read<Reminder>(File.ReadAllText(ReminderFile));
+            if (reminder!=null && nextCheck>reminder.Until) nextCheck=reminder.Until.UtcDateTime;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { }
+    }
+
+    void RemindLater()
+    {
+        if(update==null) return;
+        var next=new Reminder(update.Tag,DateTimeOffset.UtcNow.AddDays(1));
+        if(!preview) File.WriteAllText(ReminderFile,Json.Write(next));
+        reminder=next;
+        announced=false;
+        RefreshUpdates();
     }
 
     void TickUpdates()
     {
         if(preview || !canUpdate || !ready || busy || data.Active!=null || downloading || checking) return;
-        if(update!=null && !announced)
+        if(automatic && DateTime.UtcNow>=nextCheck) { _=CheckUpdates(); return; }
+        if(update!=null && !announced && !Snoozed)
         {
             announced=true;
-            Notify($"UltraFocus {update.Version} available","Open Settings to review the update.");
+            RefreshUpdates();
+            Notify($"UltraFocus {update.Tag} available",TestBuild?"Open Settings to review the release on GitHub. Installation is manual.":
+                "Open Settings to review the update.");
         }
-        if(automatic && DateTime.UtcNow>=nextCheck) _=CheckUpdates();
     }
 
     void RefreshUpdates()
     {
         if(updateBadge!=null)
         {
-            updateBadge.Content=downloading?"Downloading…":$"Update {update?.Version}";
-            updateBadge.Visibility=update==null?Visibility.Collapsed:Visibility.Visible;
+            updateBadge.Content=downloading?"Downloading…":$"Update {update?.Tag}";
+            updateBadge.Visibility=update==null || Snoozed?Visibility.Collapsed:Visibility.Visible;
         }
         refreshUpdates?.Invoke();
     }
@@ -71,10 +89,10 @@ public partial class Shell
         RefreshUpdates();
         try
         {
-            var latest=await Release.Check(releaseClient,AppVersion,updatesLifetime.Token);
-            if(latest?.Version!=update?.Version) announced=false;
+            var latest=await Release.Check(releaseClient,AppVersion,updatesLifetime.Token,TestBuild);
+            if(latest?.Tag!=update?.Tag) announced=false;
             update=latest;
-            updateStatus=update==null?"You’re up to date.":$"Version {update.Version} is available.";
+            updateStatus=update==null?"You’re up to date.":$"{(update.IsTest?"Testing":"Stable")} release {update.Tag} is available.";
             try { File.WriteAllText(LastCheck,""); }
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
         }
@@ -89,7 +107,7 @@ public partial class Shell
 
     FrameworkElement UpdateSettings()
     {
-        var title=Pair(Label("Updates",18,"Ink",true),Pill("v"+AppVersion+(TestBuild?" · Test":"")));
+        var title=Pair(Label("Updates",18,"Ink",true),Pill("v"+AppVersion+(TestBuild?" · Testing":" · Stable")));
         if(!canUpdate) return Card(Stack(title,Space(Label("Automatic updates require the standard Windows installer. Service and ZIP installations are updated manually.",14,"Muted"),top:10)));
         var auto=new CheckBox {Content="Check GitHub Releases daily",IsChecked=automatic};
         auto.Click+=(_,_)=>Safe(()=>
@@ -104,24 +122,28 @@ public partial class Shell
         var status=Label("",14,"Muted");
         var check=Button("Check for updates",()=>_=CheckUpdates());
         var install=Button("Install update",()=>_=InstallUpdate(),true);
+        var later=Button("Remind me later",RemindLater);
+        later.ToolTip="Hide the badge and pause reminders for this release for 24 hours.";
         var view=Button("View release",()=>
         {
             if(update!=null) Process.Start(new ProcessStartInfo(update.Page) {UseShellExecute=true});
         });
         refreshUpdates=()=>
         {
-            status.Text=updateStatus;
+            status.Text=updateStatus+(Snoozed?"  ·  Reminder set for "+reminder!.Until.ToLocalTime().ToString("g"):"");
             status.Visibility=updateStatus.Length==0?Visibility.Collapsed:Visibility.Visible;
             check.IsEnabled=!checking && !downloading;
             view.Visibility=update==null?Visibility.Collapsed:Visibility.Visible;
-            install.Visibility=update==null || TestBuild?Visibility.Collapsed:Visibility.Visible;
+            later.Visibility=update==null || Snoozed?Visibility.Collapsed:Visibility.Visible;
+            later.IsEnabled=check.IsEnabled;
+            install.Visibility=update?.AllowsInstall(TestBuild)==true?Visibility.Visible:Visibility.Collapsed;
             install.IsEnabled=check.IsEnabled;
         };
         refreshUpdates();
-        var detail=TestBuild?"Local test builds can check releases. Install your first trusted build manually.":
+        var detail=TestBuild?"Get notices for test and stable releases. Download and install manually from GitHub. Windows can’t verify the publisher of test builds.":
             "You choose when to install. Updates wait until you’re between sessions.";
         return Card(Stack(title,auto,Label(detail,13,"Muted"),Space(status,top:10),
-            Space(Row(check,Space(view,left:8),Space(install,left:8)),top:12)));
+            Space(new WrapPanel { Children={check,Space(view,left:8),Space(install,left:8),Space(later,left:8)} },top:12)));
     }
 
     // Both files must be trusted by Windows and signed by the same certificate.
@@ -148,7 +170,7 @@ public partial class Shell
 
     async Task InstallUpdate()
     {
-        if(preview || TestBuild || update is not { } release || !canUpdate || downloading || checking) return;
+        if(preview || update is not { } release || !release.AllowsInstall(TestBuild) || !canUpdate || downloading || checking) return;
         if(!ready || busy || !Release.CanInstall(data,DateTimeOffset.UtcNow,TimeZoneInfo.Local))
         {
             updateStatus="Wait until you’re connected and have five minutes free between sessions.";
