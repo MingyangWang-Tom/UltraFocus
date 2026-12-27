@@ -18,7 +18,7 @@ sealed class FocusService : ServiceBase
     {
         string sid = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "owner.sid")).Trim();
         string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "UltraFocus");
-        var server = new Server(sid, directory);
+        var server = new Server(sid, directory, new Policy(directory));
         worker = Task.Run(async () =>
         {
             using (server) await server.Run(stop.Token);

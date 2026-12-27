@@ -136,7 +136,15 @@ public sealed class Server : IDisposable
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             while (await timer.WaitForNextTickAsync(token))
-                lock (gate) if (focus.Tick()) Commit();
+                lock (gate)
+                {
+                    if (focus.Tick()) Commit();
+                    else if (policy != null && focus.Data.Mode == Enforcement.WindowsPolicy && focus.Data.Active != null)
+                    {
+                        try { policy.Reconcile(focus.Data.Active); }
+                        catch { Commit(); }
+                    }
+                }
         }, token);
         var clients = new List<Task>();
         try
