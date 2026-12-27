@@ -40,9 +40,10 @@ public partial class Shell
         {
             if(File.Exists(LastCheck)) nextCheck=File.GetLastWriteTimeUtc(LastCheck).AddDays(1);
             if(nextCheck>DateTime.UtcNow.AddDays(1)) nextCheck=default;
-            File.Delete(Path.Combine(UpdateFolder,"UltraFocus-Setup.exe"));
             if (File.Exists(ReminderFile)) reminder=Json.Read<Reminder>(File.ReadAllText(ReminderFile));
             if (reminder!=null && nextCheck>reminder.Until) nextCheck=reminder.Until.UtcDateTime;
+            var previousInstaller=Path.Combine(UpdateFolder,"UltraFocus-Setup.exe");
+            if(File.Exists(previousInstaller)) File.Delete(previousInstaller);
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { }
     }

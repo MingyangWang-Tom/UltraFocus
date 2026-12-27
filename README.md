@@ -1,10 +1,38 @@
 # <img src="Extension/icon-48.png" width="36" height="36" alt=""> UltraFocus
 
-A local Windows 11 focus timer with named allowlists, scheduled sessions, a typing challenge and a Chrome / Edge extension. The desktop app uses .NET 10, WPF and SQLite. No account or analytics.
+A Windows 11 focus timer with app and website allowlists, scheduled sessions and a typing challenge to end a session early.
+
+## Download and safety
+
+**[Get UltraFocus from this project's GitHub Releases](https://github.com/MingyangWang-Tom/UltraFocus/releases)**. Open the release's **Assets** section. If you only see a pre-release, you can wait for a stable version.
+
+| Which build? | What Windows can verify | How updates work |
+| --- | --- | --- |
+| **Testing** · `UltraFocus-Setup-1.0.1-test.exe` | The temporary test signature cannot verify the publisher. Windows may warn you. | Get notified about test and stable releases. Choose **View release** to download and install manually. |
+| **Stable** · filenames end in the version number and `.exe` | Stable builds require a trusted publisher signature. A new download can still trigger [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). | Get notified about stable releases only. Choose **Install update** to start a verified upgrade. |
+
+**Keep Windows security features on.** Don't install a test certificate as a trusted root. If you don't recognize the source or Windows blocks the file, stop and ask the maintainer before proceeding.
+
+### Check the download
+
+1. Get the installer and matching `.exe.sha256` file from the **same release**. If a friend sent you an installer, compare it with the checksum on the project's release page or confirm the checksum with the maintainer through a separate trusted channel.
+2. Open PowerShell in your download folder. Replace the example filename with the file you downloaded and run [Get-FileHash](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash).
+
+   ```powershell
+   (Get-FileHash -LiteralPath '.\UltraFocus-Setup-1.0.1-test.exe' -Algorithm SHA256).Hash
+   ```
+
+3. Compare all 64 characters with the checksum in the release notes or the `.sha256` file. Letter case doesn't matter. **If they differ, don't run the installer.** A match confirms the file matches the published copy. It can't establish who published it or guarantee safety.
+
+### What access does UltraFocus need?
+
+- **Standard setup** runs as your normal Windows user. It registers a local browser bridge and offers optional startup at sign-in. It doesn't install a Windows service or change AppLocker policies.
+- **Local data** includes your profiles, schedules and session history. UltraFocus has no user accounts or analytics. The optional browser extension needs broad access to filter websites. See [website behavior and privacy](#website-behavior-and-privacy).
+- **Update checks** contact GitHub daily while the app is running between sessions. You can turn them off in **Settings → Updates**. Test builds never download or run an update on their own.
 
 ## Getting started
 
-1. For a standard Windows 11 x64 installation, run **UltraFocus-Setup-1.0.0.exe** as your normal user. Setup includes .NET. Trusted versions will appear in [GitHub Releases](https://github.com/MingyangWang-Tom/UltraFocus/releases). Files ending in **-test.exe** are local development builds with a temporary, untrusted certificate.
+1. Once you've checked the download, run the installer as your normal Windows user. Setup includes .NET. Your installer determines the update channel.
 2. Choose whether to create a desktop shortcut and start in the tray at sign-in. Setup installs in `%LOCALAPPDATA%\Programs\UltraFocus`, adds a Start menu shortcut and registers the browser bridge. Launch UltraFocus from the final page or from Start.
 3. Open **Settings → App protection** and choose **Use window blocking**. Keep UltraFocus running in the tray. Apps outside your allowlist can open briefly before UltraFocus minimizes them. See [which app protection to use](#which-app-protection-should-i-use) for details.
 4. For each Chrome or Edge profile, visit `chrome://extensions` or `edge://extensions`. Enable Developer mode, click **Load unpacked** and select the installed **Extension** folder shown in Settings. Confirm the connection in Settings. Grant private browsing access separately if needed.
@@ -17,9 +45,11 @@ Closing the app sends it to the tray. Double-click the tray icon to reopen it. W
 
 Finish your focus session and choose **Quit** from the tray before manually running a new installer. Setup can upgrade a regular ZIP installation in place. Close Chrome and Edge during the first upgrade so the old browser bridge can be replaced. Keep the same Windows account. Setup leaves your profiles, schedules, history and preferences in `%LOCALAPPDATA%\UltraFocus`.
 
-The standard installer enables a daily check for stable [GitHub Releases](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) between sessions. Change this under **Settings → Updates**, or select **Check for updates**. GitHub receives a request with the app version and your IP address. The request contains no profiles or browsing data.
+**Already using 1.0.0-test?** Install 1.0.1-test or later manually once. The old build only checks for stable releases. Starting with 1.0.1-test, a Windows notification and an in-app badge announce newer test releases and the transition to stable. A Git push alone doesn't trigger an update.
 
-When an update is available, select its badge to see the release or install it. **Install update** downloads the installer and checks its version, SHA-256 digest, trusted signature, timestamp and signing certificate against the running app. UltraFocus opens the setup wizard only when idle with no schedule due in the next five minutes. If a session starts during the download, try again after it ends. For a new signing certificate or your first trusted upgrade from a test build, install manually from the project's release page.
+Under **Settings → Updates**, select **Check for updates** at any time between sessions. **Remind me later** hides the badge and pauses reminders for that release for 24 hours. A newer release can still be announced. GitHub receives a request with the app version and your IP address. The request contains no profiles or browsing data.
+
+On the stable channel, **Install update** downloads the installer and checks its version, SHA-256 digest, trusted signature, timestamp and signing certificate against the running app. UltraFocus opens the setup wizard only when idle with no schedule due in the next five minutes. If a session starts during the download, try again after it ends. For a new signing certificate or your first trusted upgrade from a test build, install manually from the project's release page.
 
 **Developer ZIP and service installations** use the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and manual updates. Extract the ZIP and run **Install.cmd** for a per-user developer install. For the separate experimental service, follow the [advanced instructions](#which-app-protection-should-i-use). The standard installer never installs a service or changes AppLocker policies.
 

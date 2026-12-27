@@ -292,8 +292,10 @@ public partial class Shell : Window
                         Descendants(offer).OfType<Button>().Any(b=>Equals(b.Content,"Install update") && b.Visibility==Visibility.Visible)==TestBuild)
                         throw new InvalidOperationException("Release actions do not match the signing channel.");
                     Click("Remind me later");
+                    var savedReminder=Json.Write(shell.reminder!);
+                    shell.reminder=Json.Read<Reminder>(savedReminder);
                     if(!shell.Snoozed || shell.updateBadge?.Visibility!=Visibility.Collapsed)
-                        throw new InvalidOperationException("Update reminder failed to hide the badge.");
+                        throw new InvalidOperationException("Saved update reminder failed to hide the badge.");
                     shell.update=shell.update with {Version=new Version(1,2,0)};
                     if(shell.Snoozed) throw new InvalidOperationException("Reminder hid a newer version.");
                     shell.reminder=null;

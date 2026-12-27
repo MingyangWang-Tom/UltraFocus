@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory,ParameterSetName='Test')][switch]$TestSign,
     [Parameter(Mandatory,ParameterSetName='Production')][ValidatePattern('^[a-fA-F0-9]{40}$')][string]$Thumbprint,
     [Parameter(ParameterSetName='Production')][switch]$Publish,
+    [Parameter(ParameterSetName='Test')][switch]$PublishTest,
     [Parameter(ParameterSetName='Test')][switch]$Smoke,
     [string]$Compiler=$env:ISCC_PATH, [string]$SignTool=$env:SIGNTOOL_PATH,
     [switch]$Offline
@@ -37,7 +38,8 @@ $base="UltraFocus-Setup-$version"
 if ($TestSign) { $base+='-test' }
 $output="$root\artifacts\$base.exe"
 $repository='MingyangWang-Tom/UltraFocus'
-if ($Publish) {
+if ($PublishTest -and !$TestSign) { throw 'Only a test-signed build can be published as a test prerelease.' }
+if ($Publish -or $PublishTest) {
     if ($Offline -or (git status --porcelain) -or $LASTEXITCODE) { throw 'Publish from a clean, online checkout.' }
     $commit=git rev-parse HEAD
     if ($LASTEXITCODE -or !$commit) { throw 'Missing commit.' }
@@ -106,7 +108,7 @@ try {
     $options=@('-Q','-NI',$innoSign)+$defines
     Invoke-Checked $Compiler ($options+@("-O$root\artifacts","-F$base","$PSScriptRoot\UltraFocus.iss"))
     Assert-Signature $output
-    if ($Smoke) {
+    if ($Smoke -or $PublishTest) {
         $isolated="$stage\isolated"
         Invoke-Checked $Compiler ($options+@('-NC',"-DSmokeRoot=$isolated","-O$stage","-FSmoke","$PSScriptRoot\UltraFocus.iss"))
         & "$root\Checks\Installer.ps1" -Stage $stage -Version $version -Thumbprint $Thumbprint
@@ -121,6 +123,24 @@ try {
 $hash=(Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$output.sha256" -Value "$hash  $base.exe" -Encoding Ascii
 Write-Output "Built $output ($hash)"
+if ($TestSign) {
+    $notes="$root\artifacts\$base.md"
+    $body=@"
+**Testing channel for Windows 11 x64.** This installer uses a temporary test certificate. Windows cannot verify the publisher. Keep Windows security features on. If you are unsure, wait for a trusted stable build.
+
+Download **$base.exe** only from this repository. Before opening the installer, [check the download](https://github.com/$repository/blob/v$version-test/README.md#check-the-download). Its SHA-256 should match this value.
+
+    $hash
+
+Run the installer as your normal user. Finish any focus session and choose Quit from the tray before upgrading. Your profiles, schedules and preferences are kept. Test builds announce updates between sessions. You download and install each update manually.
+"@
+    [IO.File]::WriteAllText($notes,$body)
+    if ($PublishTest) {
+        Invoke-Checked gh @('release','create',"v$version-test",$output,"$output.sha256",'--repo',$repository,
+            '--target',$commit,'--title',"UltraFocus $version - Testing",'--notes-file',$notes,'--generate-notes',
+            '--prerelease','--latest=false')
+    }
+}
 if ($Publish) {
     Invoke-Checked gh @('release','create',"v$version",$output,"$output.sha256",'--repo',$repository,
         '--target',$commit,'--title',"UltraFocus $version",'--generate-notes','--latest')
