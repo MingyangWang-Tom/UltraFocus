@@ -48,7 +48,12 @@ public partial class Shell : Window
         var trayIcon=TrayIcon();
         tray = new Forms.NotifyIcon { Text = "UltraFocus", Icon = trayIcon, Visible = true };
         tray.DoubleClick += (_, _) => Reveal();
-        tray.BalloonTipClicked += (_, _) => { if (page=="Complete") Reveal(); };
+        tray.BalloonTipClicked += (_, _) =>
+        {
+            if (data.Active!=null) return;
+            if (page=="Complete") Reveal();
+            else if (update!=null) { page="Settings"; Draw(); Reveal(); }
+        };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open UltraFocus", null, (_, _) => Reveal());
         menu.Items.Add("Quit", null, (_, _) =>
@@ -59,10 +64,11 @@ public partial class Shell : Window
         });
         tray.ContextMenuStrip = menu;
         LoadTimings();
+        InitializeUpdates();
         LoadTimerOptions();
         guard = new(Dispatcher);
         Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
-        Closed += (_, _) => { timer.Stop(); mini?.Close(); guard.Dispose(); tray.Dispose(); trayIcon.Dispose(); show.Dispose(); };
+        Closed += (_, _) => { timer.Stop(); updatesLifetime.Cancel(); mini?.Close(); guard.Dispose(); tray.Dispose(); trayIcon.Dispose(); show.Dispose(); };
         Content = Center(Label("Connecting to UltraFocus…",18));
     }
 
@@ -76,6 +82,7 @@ public partial class Shell : Window
             if (show.WaitOne(0)) Reveal();
             UpdateClock();
             await Poll();
+            TickUpdates();
         };
         timer.Start();
         _ = Poll();
@@ -272,6 +279,18 @@ public partial class Shell : Window
                     CheckProtection("LaunchProtection",true,true,Enforcement.WindowsPolicy,"Use window blocking");
                     shell.available=false;
                     shell.data.Mode=Enforcement.WindowGuard;
+                    shell.canUpdate=true;
+                    shell.automatic=true;
+                    shell.update=new(new Version(1,1,0),new Uri(Release.Latest),512,"");
+                    shell.updateStatus="Version 1.1.0 is available.";
+                    shell.Draw();
+                    var offer=Screen("Updates");
+                    if(!Descendants(offer).OfType<Button>().Any(b=>Equals(b.Content,"View release")) ||
+                        Descendants(offer).OfType<Button>().Any(b=>Equals(b.Content,"Install update") && b.Visibility==Visibility.Visible)==TestBuild)
+                        throw new InvalidOperationException("Release actions do not match the signing channel.");
+                    shell.canUpdate=false;
+                    shell.update=null;
+                    shell.updateStatus="";
                 }
                 if (name=="Complete")
                 {

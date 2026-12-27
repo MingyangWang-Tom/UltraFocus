@@ -13,6 +13,7 @@ void Reject(Action action, string name)
     throw new Exception("Expected rejection: " + name);
 }
 
+await UpdateChecks.Run(Check);
 var oldPresets=Json.Read<List<Timing>>("""[{"name":"Quick focus","minutes":17,"rounds":1,"breakMinutes":5}]""");
 var study=Profile.New("Study") with {Minutes=32,Rounds=3,BreakMinutes=7};
 var work=Profile.New("Work") with {Rounds=4,BreakMinutes=5};

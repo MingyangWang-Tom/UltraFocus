@@ -100,6 +100,7 @@ public partial class Shell
     void Draw()
     {
         refreshSetup = null;
+        refreshUpdates = null;
         refreshNow = null;
         if (data.Active != null && page != "End early") page = "Focus";
         if (page!="Focus" || data.Active!=null) picker=Picker.None;
@@ -143,8 +144,12 @@ public partial class Shell
             label.MaxWidth=360;
             title=Row(Space(Icon("\uE916","Accent",21),right:10),label);
         }
+        updateBadge=Button("Updates",()=>{ page="Settings"; picker=Picker.None; Draw(); });
+        updateBadge.Foreground=B("Accent");
+        updateBadge.Background=B("Tint");
+        RefreshUpdates();
         var heading = Pair(title, data.Active == null
-            ? Pill(DateTime.Now.ToString("dddd, MMM d")) : TimerActions());
+            ? Row(Space(updateBadge,right:8),Pill(DateTime.Now.ToString("dddd, MMM d"))) : TimerActions());
         banner = Label("",14,"Bad",true,14);
         var top = Stack(Space(heading,bottom:24), banner);
         DockPanel.SetDock(top, Dock.Top);

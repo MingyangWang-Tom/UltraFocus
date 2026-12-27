@@ -49,6 +49,7 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 }
 
 $common=@('-r','win-x64','--self-contained','true','-c','Release','-p:DebugType=None','-p:DebugSymbols=false')
+if ($TestSign) { $common+='-p:VersionSuffix=localtest' }
 if ($Offline) { $common+='--no-restore' }
 Invoke-Checked dotnet (@('publish','Desktop','-o',$payload)+$common)
 Invoke-Checked dotnet (@('publish','Bridge','-o',$bridge,'-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true')+$common)

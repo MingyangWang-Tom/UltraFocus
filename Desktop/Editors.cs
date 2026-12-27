@@ -353,10 +353,14 @@ public partial class Shell
             var path=Directory.Exists(packaged)?packaged:Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\Extension"));
             System.Diagnostics.Process.Start(new ProcessStartInfo(path) {UseShellExecute=true});
         });
-        return Stack(protection,Space(Card(TimerPreferences()),top:15),Space(Card(Stack(Label("Browser connections",18,"Ink",true,10),
+        var updates=UpdateSettings();
+        var settings=Stack(protection,Space(Card(TimerPreferences()),top:15),Space(Card(Stack(Label("Browser connections",18,"Ink",true,10),
                 Row(Pill(connected.Contains("chrome")?"Chrome connected":"Chrome offline"),
                     Space(Pill(connected.Contains("edge")?"Edge connected":"Edge offline"),left:10)),
                 Space(instructions,12,0,14),open)),top:15),
             Space(Card(Stack(Label("Preferences",18,"Ink",true,8),Field("Time format",ClockChoice()),CompletionPreference(),darkBox,startup)),top:15));
+        if(update!=null) settings.Children.Insert(0,Space(updates,bottom:15));
+        else settings.Children.Add(Space(updates,top:15));
+        return settings;
     }
 }
