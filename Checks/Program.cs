@@ -54,6 +54,28 @@ using (var store = new Store(db))
 }
 File.Delete(db);
 
+string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+Pipe.Prefix = $"UltraFocus.test.{Guid.NewGuid()}.";
+using (var server = new Server(Pipe.User, directory))
+using (var stop = new CancellationTokenSource())
+{
+    var worker = server.Run(stop.Token);
+    var result = await Pipe.Send(new("configure", Mode: Enforcement.WindowGuard));
+    Check(result.Data?.Mode == Enforcement.WindowGuard, "named pipe setup");
+    var active = await Pipe.Send(new("start", result.Data!.Profiles[0].Id, 1));
+    var web = await Pipe.Send(new("web", Browser: "edge"));
+    Check(web.Data == null && web.Web!.Id == active.Data!.Active!.Id, "browser receives only web state");
+    Check((await Pipe.Send(new("status"))).Connected!.Length == 0, "unverified browser guarded");
+    await Pipe.Send(new("web", Browser: "edge", Applied: web.Web!.Id));
+    Check((await Pipe.Send(new("status"))).Connected!.Single() == "edge", "applied policy acknowledged");
+    var done = await Pipe.Send(new("end", web.Web.Id!.Value, Text: active.Data!.Active!.Passage));
+    Check(done.Data!.Active == null, "IPC challenge");
+    stop.Cancel();
+    await worker;
+}
+File.Delete(Path.Combine(directory, "focus.db"));
+Directory.Delete(directory);
+
 class TestClock : TimeProvider
 {
     DateTimeOffset time = DateTimeOffset.Parse("2026-01-05T23:35Z");
