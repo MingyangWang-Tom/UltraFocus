@@ -6,7 +6,7 @@ A local Windows 11 focus timer with named allowlists, scheduled sessions, a typi
 
 1. Install the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Extract the Windows ZIP to a folder.
 2. Run **Install.cmd** as your normal Windows user. This unsigned development build installs in `%LOCALAPPDATA%\Programs\UltraFocus`, adds a Start menu shortcut, enables startup in the tray and registers the browser bridge for your account.
-3. Open **Settings** and choose **Use window blocking**. This mode minimizes disallowed windows when they appear. The processes can still run and an app may appear briefly. It does not close documents. The tray agent must be running.
+3. Open **Settings → App protection** and choose **Use window blocking**. Keep UltraFocus running in the tray. Apps outside your allowlist can open briefly before UltraFocus minimizes them. See [which app protection to use](#which-app-protection-should-i-use) for details.
 4. For each Chrome or Edge profile, visit `chrome://extensions` or `edge://extensions`. Enable Developer mode, click **Load unpacked** and select the installed **Extension** folder shown in Settings. Confirm the connection in Settings. Grant private browsing access separately if needed.
 5. In **Profiles**, choose an activity and add allowed apps, including Chrome or Edge if needed. Add website domains. Checking **Include subdomains** also permits hosts beneath that domain. Save the profile.
 6. Try one minute first. Use **Schedule** to add one-time sessions or repeat on selected weekdays. The app follows the local timezone. Sleep counts toward a session. Relaunching during a scheduled slot starts the remaining time. Fully missed slots are skipped. Local times skipped by daylight saving are omitted and repeated times use standard time.
@@ -74,38 +74,93 @@ A browser with no acknowledged connection is minimized during focus. A connectio
 
 SQLite stores profiles, schedules, the current session and up to 100 past session summaries under `%LOCALAPPDATA%\UltraFocus` or `%ProgramData%\UltraFocus` for service setup. Manual intentions are stored with the active session. Scheduled intentions remain on the schedule. Neither goes into session history or browser messages. Presets and timer settings are per-user files in `%LOCALAPPDATA%\UltraFocus`. UltraFocus does not log browsing history or early-exit typing. Windows and the browser may keep their own logs.
 
-## Optional service and launch prevention
+## Which app protection should I use?
 
-**Experimental. Validate on a disposable, unmanaged Windows 11 VM with a separate recovery administrator before personal use.** Live AppLocker enforcement has not been verified on Windows Home. The ordinary installer does not install a service or modify application control policies.
+**For everyday use, choose Settings → App protection → Use window blocking.** Keep UltraFocus running in the tray. You can skip the administrator instructions below.
 
-- Choose one installation mode. Remove the per-user version before switching to service mode. The two modes use separate data stores.
-- In an elevated 64-bit Windows PowerShell window for the participating user, run `./Install.cmd -Service`. This installs into `%ProgramFiles%\UltraFocus`, registers a Windows service and a recovery task, and configures the current user for sign-in startup. Start the desktop app from Start as a normal user.
-- Launch prevention requires Windows AppLocker management cmdlets, Application Identity running, and no conflicting policies. Run the read-only inspection first. If any check fails, use window blocking. The installation never enables Application Identity itself.
-- After testing recovery on a VM, run the optional administrator verification below while idle. It temporarily denies only a harmless probe executable for the installing account, verifies the denial and then verifies rollback. Select launch prevention in Settings only after verification succeeds.
+| During a focus round | Window blocking | Launch prevention (experimental) |
+| --- | --- | --- |
+| You open an app outside the allowlist | The app can start and appear briefly. UltraFocus minimizes its window. | Windows AppLocker blocks new launches of covered executables and packaged apps. |
+| The app is already open | UltraFocus minimizes its window. | UltraFocus also minimizes its window. |
+| What you need | The regular install and the tray app | A separate service installation, administrator verification and the tray app |
+
+Neither mode closes existing documents. Both release restrictions during breaks. **Website filtering uses the Chrome or Edge extension in either mode.** Changing app protection won't connect a browser.
+
+A **Windows service** runs the scheduler in the background. **AppLocker** is the Windows feature that can stop an app from starting. Installing the service alone leaves launch prevention off. If you previously selected launch prevention and the policy fails, check the warning in Settings and choose window blocking to continue. UltraFocus won't silently switch modes.
+
+<details>
+<summary><strong>Advanced setup and recovery for launch prevention</strong> (test VM only)</summary>
+
+### Before you begin
+
+Use a disposable, unmanaged Windows 11 virtual machine with a second administrator account you can sign into for recovery. Test recovery there before considering personal use. UltraFocus has not verified live enforcement on Windows Home. Skip this setup on a work or school device or a PC that already uses AppLocker.
+
+Launch prevention exempts essential Windows and recovery components. Some allowed apps also need their launcher or helper executables on the allowlist. UltraFocus is a focus aid and cannot prevent deliberate bypasses.
+
+### 1. Check compatibility without changing Windows
+
+Open **64-bit Windows PowerShell as administrator** in the extracted ZIP folder containing `Install.cmd`. Use the same Windows account that will run UltraFocus. You can do this check before uninstalling anything.
 
 ```powershell
-Set-Location "$env:ProgramFiles\UltraFocus"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Policy.ps1 -Action Inspect
-# On a compatible test VM only
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Policy.ps1 -Action Verify
 ```
 
-During a verified session the service applies temporary per-user executable and packaged-app rules. It keeps essential shell, sign-in, accessibility and recovery components available. Add every required helper executable for apps that use separate launchers. Existing disallowed windows are minimized by the tray agent. This is a self-discipline tool, not a security boundary against an administrator, scripts, macros or deliberate tampering.
+**Stop if you see an error.** Use window blocking instead. The check looks for AppLocker support, the [Application Identity service](https://learn.microsoft.com/en-us/windows/device-security/applocker/applocker-processes-and-interactions), device management and existing policies. UltraFocus does not start Application Identity or clear existing policies to make the check pass.
 
-**Recovery.** At expiry the service removes its temporary rules. The independent scheduled task checks each minute and at boot for expired or stale leases. If a session fails to release, use a separate administrator account to stop the service and invoke the recovery helper. Do not delete the backup or lease before restoration.
+### 2. Install the service on the test VM
+
+If the regular version is installed on the VM, [uninstall it](#uninstall) first. The two installations store profiles, schedules and history separately. Switching installations does not transfer that data.
+
+Run this from the same extracted folder in elevated Windows PowerShell.
+
+```powershell
+.\Install.cmd -Service
+```
+
+This installs UltraFocus in `%ProgramFiles%\UltraFocus`, starts the scheduler service, registers a recovery task and enables tray startup at sign-in. Load the browser extension from the new install folder. You can still use window blocking with this installation.
+
+### 3. Test a real block and its removal
+
+**This step changes Windows policy temporarily.** Only run it while idle, with no session active or about to start. Use the same elevated account as in step 2.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\UltraFocus\Policy.ps1" -Action Verify
+```
+
+The test runs the bundled `Probe.exe`, blocks that test program for the installing account, removes the rule and checks that the program runs again. If verification fails, stop here. If restrictions remain, follow the recovery steps below.
+
+### 4. Choose the protection mode
+
+Open UltraFocus from Start as a normal user. Select **Settings → App protection → Use launch prevention** only after verification succeeds. If the option is unavailable, use window blocking. The service applies the full allowlist only during focus rounds. To switch back between sessions, select **Use window blocking**.
+
+### Recovery if apps stay blocked
+
+The service removes temporary rules when a focus round ends. A separate task checks at startup and every minute for expired rules or a service that stopped responding.
+
+If apps stay blocked, sign in to the **second administrator account** and run these commands in elevated Windows PowerShell. Leave the backup and recovery files in place.
 
 ```powershell
 Stop-Service UltraFocus
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\UltraFocus\Policy.ps1" -Action Restore
 ```
 
-### Uninstall
+Confirm the affected account can open apps again. The service remains stopped. Investigate the failure before restarting it.
 
-Finish the current session, quit from the tray and remove the extension from each browser. Run the installed `Uninstall.ps1` from outside its folder. Use the same account and elevation as installation. Profile data remains for reinstall.
+</details>
+
+## Uninstall
+
+End the session, choose **Quit** from the tray and remove the extension from each browser. Run **only the command for your installation** from outside the install folder. UltraFocus keeps your local profile data.
+
+**Regular installation** — open Windows PowerShell as your normal user.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\UltraFocus\Uninstall.ps1"
-# Service installation instead, in an elevated window
+```
+
+**Service installation** — open Windows PowerShell as administrator using the account that installed the service.
+
+```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\UltraFocus\Uninstall.ps1"
 ```
 

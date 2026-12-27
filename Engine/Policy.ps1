@@ -142,7 +142,11 @@ function Test-Probe {
 }
 
 if ($Action -eq 'Library') { return }
-if ($Action -eq 'Inspect') { Assert-CleanPolicy; return }
+if ($Action -eq 'Inspect') {
+    Assert-CleanPolicy
+    Write-Output 'Compatibility check passed. No policy was changed. Launch prevention still requires service installation and verification.'
+    return
+}
 if ($Action -in 'Watch','Restore' -and -not (Test-Path -LiteralPath $lease)) { return }
 $lock = [IO.File]::Open((Join-Path $directory 'policy.lock'),'OpenOrCreate','ReadWrite','None')
 try {
@@ -191,5 +195,6 @@ try {
     if ($diagnostic) {
         if (Test-Probe) { throw 'The verification policy was not released.' }
         Set-Content -LiteralPath $verified -Value $account -Encoding Ascii
+        Write-Output 'Verification passed. The test rule was removed. You can now select Use launch prevention in UltraFocus Settings.'
     }
 } finally { $lock.Dispose() }
