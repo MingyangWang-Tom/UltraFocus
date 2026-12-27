@@ -1,0 +1,174 @@
+using System.Windows.Threading;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
+
+namespace UltraFocus;
+
+public partial class Shell : Window
+{
+    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UltraFocus");
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    readonly EventWaitHandle show = new(false, EventResetMode.AutoReset, @"Local\UltraFocus.Show");
+    readonly Forms.NotifyIcon? tray;
+    readonly Guard? guard;
+    readonly bool preview;
+    State data = new();
+    string page = "Focus";
+    string[] connected = [];
+    bool available, busy, quitting, polling;
+    Guid selected;
+    int minutes;
+    TextBlock banner = null!;
+    TextBlock? digits, clockNote, browserNote;
+    System.Windows.Shapes.Ellipse? ring;
+    string? reminded;
+    bool ready;
+    public Shell(bool preview = false)
+    {
+        this.preview = preview;
+        Width = 1120; Height = 760; MinWidth = 970; MinHeight = 655;
+        Title = "UltraFocus"; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        FontSize = 14;
+        UseLayoutRounding = true;
+        Theme(!preview && File.Exists(Path.Combine(Home,"dark")));
+        if (preview) return;
+        tray = new Forms.NotifyIcon { Text = "UltraFocus", Visible = true, Icon = System.Drawing.SystemIcons.Application };
+        tray.DoubleClick += (_, _) => Reveal();
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Open UltraFocus", null, (_, _) => Reveal());
+        menu.Items.Add("Quit", null, (_, _) =>
+        {
+            if (data.Active != null || !ready) { Reveal(); return; }
+            quitting = true;
+            Close();
+        });
+        tray.ContextMenuStrip = menu;
+        guard = new(Dispatcher);
+        Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
+        Closed += (_, _) => { timer.Stop(); guard.Dispose(); tray.Dispose(); show.Dispose(); };
+        Content = Center(Label("Connecting to UltraFocus…",18));
+    }
+
+    void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); }
+    void Notify(string title, string message) => tray?.ShowBalloonTip(5000,title,message,Forms.ToolTipIcon.Info);
+
+    public void Connect()
+    {
+        timer.Tick += async (_, _) =>
+        {
+            if (show.WaitOne(0)) Reveal();
+            UpdateClock();
+            await Poll();
+        };
+        timer.Start();
+        _ = Poll();
+    }
+    async Task Poll()
+    {
+        if (busy || polling) return;
+        polling = true;
+        try
+        {
+            var result = await Pipe.Send(new("status"), 2500);
+            if (!busy) Accept(result, !ready);
+        }
+        catch
+        {
+            if (busy) return;
+            ready = false;
+            connected = [];
+            guard?.Update(data.Active, []);
+            if (Content is not DockPanel)
+                Content = Center(Label("Waiting for the UltraFocus service. Check the installation or restart the service.",16));
+            else Notice("Reconnecting to UltraFocus…");
+        }
+        finally { polling = false; }
+    }
+
+    async void Send(Request command, Action? after = null)
+    {
+        if (busy || preview) return;
+        busy = true;
+        try
+        {
+            var result = await Pipe.Send(command, 90000);
+            if (result.Error != null) { Notice(result.Error); return; }
+            after?.Invoke();
+            Accept(result, true);
+        }
+        catch (Exception ex) { Notice("Could not save changes. " + ex.Message); }
+        finally { busy = false; }
+    }
+
+    void Accept(Reply result, bool redraw)
+    {
+        var previous = data.Active;
+        var changed = !connected.SequenceEqual(result.Connected ?? []);
+        data = result.Data ?? throw new InvalidOperationException(result.Error);
+        available = result.PolicyAvailable;
+        connected = result.Connected ?? [];
+        ready = true;
+        guard?.Update(data.Active, connected);
+        if (previous?.Id != data.Active?.Id)
+        {
+            page = "Focus";
+            redraw = true;
+            if (data.Active != null) Notify("Focus started", data.Active.Profile.Name + " until " + data.Active.End.ToLocalTime().ToString("t"));
+            else Notify("Session finished", data.Warning ?? "Your apps and sites are available again.");
+        }
+        if (previous?.Passes.Count != data.Active?.Passes.Count || (changed && page == "Settings")) redraw = true;
+        var next = data.Upcoming(DateTimeOffset.UtcNow, TimeZoneInfo.Local).FirstOrDefault();
+        if (next != null && next.Key != reminded && next.Start <= DateTimeOffset.UtcNow.AddMinutes(1))
+        {
+            reminded = next.Key;
+            Notify("Focus starts in a minute", "Save your work and open the apps you need.");
+        }
+        if (redraw && !(page == "End early" && data.Active != null)) Draw();
+        UpdateClock();
+    }
+
+    static bool StartupEnabled()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        return key?.GetValue("UltraFocus") != null;
+    }
+    static void Startup(bool enable)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        if (enable) key.SetValue("UltraFocus", $"\"{Environment.ProcessPath}\" --tray");
+        else key.DeleteValue("UltraFocus", false);
+    }
+
+    public static void RenderChecks()
+    {
+        Directory.CreateDirectory("artifacts");
+        var shell = new Shell(true);
+        shell.data.Mode = Enforcement.WindowGuard;
+        shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
+        shell.data.Profiles[0].Apps.Add(new("Code", @"C:\Apps\Code.exe"));
+        foreach (bool dark in new[]{false,true})
+        {
+            shell.Theme(dark);
+            foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","End early"})
+            {
+                if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25);
+                shell.page = name == "Active" ? "Focus" : name;
+                shell.Draw();
+                var panel = (DockPanel)shell.Content;
+                panel.Background = shell.Background;
+                panel.Measure(new Size(1100,710));
+                panel.Arrange(new Rect(0,0,1100,710));
+                panel.UpdateLayout();
+                var image = new RenderTargetBitmap(1100,710,96,96,PixelFormats.Pbgra32);
+                image.Render(panel);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(image));
+                using var file = File.Create($"artifacts/{name}-{dark}.png");
+                encoder.Save(file);
+            }
+            shell.data.Active = null;
+        }
+    }
+}
