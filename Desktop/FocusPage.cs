@@ -107,12 +107,13 @@ public partial class Shell
 
     void UpdateClock()
     {
+        UpdateMini();
         if (digits == null || ring == null || clockNote == null || page != "Focus") return;
         var active = data.Active;
         var left = active == null ? TimeSpan.FromMinutes(Math.Clamp(minutes,0,720)) :
-            TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling((active.End - DateTimeOffset.UtcNow).TotalSeconds)));
+            Remaining(active);
         digits.FontSize = left.TotalHours >= 1 ? 48 : 62;
-        digits.Text = left.TotalHours >= 1 ? left.ToString(@"h\:mm\:ss") : left.ToString(@"mm\:ss");
+        digits.Text = Countdown(left);
         var fraction = active == null ? 1 : Math.Clamp(left.TotalSeconds/(active.End-active.Start).TotalSeconds,0,1);
         ring.StrokeDashArray = new DoubleCollection { Math.Max(.001,89.22 * fraction), 100 };
         clockNote.Text = active == null ? "Focus time" : "Until " + active.End.ToLocalTime().ToString("t");

@@ -34,6 +34,8 @@ public partial class Shell : Window
         UseLayoutRounding = true;
         Theme(!preview && File.Exists(Path.Combine(Home,"dark")));
         if (preview) return;
+        compact = File.Exists(TimerPreference);
+        StateChanged += (_,_) => { if (WindowState != WindowState.Minimized) mini?.Close(); };
         tray = new Forms.NotifyIcon { Text = "UltraFocus", Visible = true, Icon = System.Drawing.SystemIcons.Application };
         tray.DoubleClick += (_, _) => Reveal();
         var menu = new Forms.ContextMenuStrip();
@@ -47,7 +49,7 @@ public partial class Shell : Window
         tray.ContextMenuStrip = menu;
         guard = new(Dispatcher);
         Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
-        Closed += (_, _) => { timer.Stop(); guard.Dispose(); tray.Dispose(); show.Dispose(); };
+        Closed += (_, _) => { timer.Stop(); mini?.Close(); guard.Dispose(); tray.Dispose(); show.Dispose(); };
         Content = Center(Label("Connecting to UltraFocus…",18));
     }
 
@@ -129,6 +131,7 @@ public partial class Shell : Window
             Notify("Focus starts in a minute", "Save your work and open the apps you need.");
         }
         if (redraw && !(page == "End early" && data.Active != null)) Draw();
+        if (previous?.Id != data.Active?.Id) PresentSession();
         UpdateClock();
     }
 
@@ -161,17 +164,27 @@ public partial class Shell : Window
                 shell.Draw();
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
-                panel.Measure(new Size(1100,710));
-                panel.Arrange(new Rect(0,0,1100,710));
+                Render(panel, name, 1100, 710);
+                if (name == "Active")
+                {
+                    var face = shell.TimerFace();
+                    shell.UpdateMini();
+                    Render(face, "Timer", 265, 85);
+                }
+            }
+            shell.data.Active = null;
+            void Render(FrameworkElement panel, string name, int width, int height)
+            {
+                panel.Measure(new Size(width,height));
+                panel.Arrange(new Rect(0,0,width,height));
                 panel.UpdateLayout();
-                var image = new RenderTargetBitmap(1100,710,96,96,PixelFormats.Pbgra32);
+                var image = new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
                 image.Render(panel);
                 var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(image));
                 using var file = File.Create($"artifacts/{name}-{dark}.png");
                 encoder.Save(file);
             }
-            shell.data.Active = null;
         }
     }
 }

@@ -215,10 +215,10 @@ public partial class Shell
             var path=Directory.Exists(packaged)?packaged:Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\Extension"));
             System.Diagnostics.Process.Start(new ProcessStartInfo(path) {UseShellExecute=true});
         });
-        return Stack(Card(Stack(Pair(Label("App protection",18,"Ink",true),Pill(ModeName())),
+        return Stack(Card(TimerPreferences()),Space(Card(Stack(Pair(Label("App protection",18,"Ink",true),Pill(ModeName())),
             Space(Label(details,14,"Muted"),12,0,10),policy,
             Space(Label("Window blocking lets apps launch, then minimizes their windows. Unsaved work stays open. An app may appear briefly.",14,"Muted"),17,0,10),
-            fallback)),Space(Card(Stack(Label("Browser connections",18,"Ink",true,10),
+            fallback)),top:15),Space(Card(Stack(Label("Browser connections",18,"Ink",true,10),
                 Row(Pill(connected.Contains("chrome")?"Chrome connected":"Chrome offline"),
                     Space(Pill(connected.Contains("edge")?"Edge connected":"Edge offline"),left:10)),
                 Space(instructions,12,0,14),open)),top:15),
