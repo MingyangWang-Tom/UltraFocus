@@ -10,7 +10,8 @@ public partial class Shell
     {
         if (data.Active is { } active) return active.Profile;
         var p = data.Profiles.FirstOrDefault(x => x.Id == selected) ?? data.Profiles[0];
-        if (rhythm=="Single round" && (p.Id != selected || minutes==0)) minutes = p.Minutes;
+        if (p.Id!=selected && (rhythm=="Single round" || rhythm=="Profile default")) UseProfile(p);
+        if (rhythm=="Single round" && minutes==0) minutes = p.Minutes;
         selected = p.Id;
         return p;
     }
@@ -28,7 +29,7 @@ public partial class Shell
         Resources("Allowed websites",profile.Sites.Select(s=>(s.Subdomains?"*.":"")+s.Host));
         if (active?.Passes.Count>0) Resources("Temporary access",active.Passes);
         if (active==null)
-            details.Children.Add(Space(Button("Edit profile",()=>{page="Profiles";Draw();}),top:12));
+            details.Children.Add(Space(Button("Edit profile",()=>{page="Profiles";draft=Json.Copy(profile);Draw();}),top:12));
         details.MaxWidth=500;
         browserNote = Label("",13,"Bad");
         browserNote.TextAlignment=TextAlignment.Center;

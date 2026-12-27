@@ -3,9 +3,16 @@ using System.Text.Json;
 
 namespace UltraFocus.Core;
 
-public record AppRule(string Name, string Identity, bool Packaged = false);
+public record AppRule(string Name, string Identity, bool Packaged = false, string? AppId = null);
 public record Site(string Host, bool Subdomains = false)
 {
+    public static List<Site> ParseList(string text, bool subdomains)
+    {
+        var hosts = text.Split([',',';',' ','\n','\r','\t'], StringSplitOptions.RemoveEmptyEntries);
+        if (hosts.Length==0) throw new ArgumentException("Enter at least one website.");
+        return hosts.Select(Normalize).Distinct().Select(h=>new Site(h,subdomains)).ToList();
+    }
+
     public static string Normalize(string input)
     {
         string value = input.Trim();
@@ -18,9 +25,11 @@ public record Site(string Host, bool Subdomains = false)
     }
 }
 
-public record Profile(Guid Id, string Name, int Minutes, List<AppRule> Apps, List<Site> Sites)
+public record Profile(Guid Id, string Name, int Minutes, List<AppRule> Apps, List<Site> Sites,
+    int Accent = -1, int Symbol = -1, int Rounds = 1, int BreakMinutes = 0)
 {
     public static Profile New(string name = "My focus") => new(Guid.NewGuid(), name, 25, [], []);
+    public Profile Duplicate(string name) => this with { Id=Guid.NewGuid(), Name=name, Apps=[..Apps], Sites=[..Sites] };
 }
 
 // Weekdays use bit 0 for Sunday. Zero denotes a one-time event.

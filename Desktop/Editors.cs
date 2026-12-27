@@ -9,86 +9,145 @@ public partial class Shell
     Profile? draft;
     FrameworkElement Profiles()
     {
-        var p = draft ??= Json.Copy(Current());
-        var chooser = Combo(data.Profiles, "Name", "Edit profile",data.Profiles.FindIndex(x=>x.Id==p.Id));
-        chooser.SelectionChanged += (_,_) =>
+        if (draft==null) return ProfileGallery();
+        var p=draft;
+        bool existing=data.Profiles.Any(x=>x.Id==p.Id);
+        var name=Input(p.Name,"Profile name");
+        var duration=Input(p.Minutes.ToString(),"Minutes per round",138);
+        var appearance=StylePicker(p,(color,symbol)=>p=p with {Accent=color,Symbol=symbol});
+        var timing=RoundFields(p.Rounds,p.Rounds==1?5:p.BreakMinutes,(count,gap)=>
+            p=p with {Rounds=count,BreakMinutes=count==1?0:gap});
+        var apps=Stack();
+        var sites=Stack();
+        var results=Stack();
+        var search=Input("","Search installed or running apps");
+        var catalog=new List<AppRule>();
+        bool loading=!preview;
+        void ShowResults()
         {
-            if (chooser.SelectedItem is Profile next && next.Id != p.Id)
-            { draft = Json.Copy(next); selected=next.Id; if (rhythm=="Single round") minutes=next.Minutes; Draw(); }
-        };
-        var newProfile = Button("+  New profile",()=>{draft=Profile.New();Draw();});
-        var name = Input(p.Name,"Profile name");
-        var duration = Input(p.Minutes.ToString(),"Default minutes",122);
-        var appList = Stack();
-        var siteList = Stack();
-        var picker = new ComboBox { DisplayMemberPath="Name", IsEditable=true, IsTextSearchEnabled=true, Padding=new Thickness(10) };
-        System.Windows.Automation.AutomationProperties.SetName(picker,"Pick an application");
+            results.Children.Clear();
+            var query=search.Text.Trim();
+            if(query=="") return;
+            var matches=catalog.Where(x=>x.Name.Contains(query,StringComparison.OrdinalIgnoreCase)
+                && !p.Apps.Any(a=>a.Identity.Equals(x.Identity,StringComparison.OrdinalIgnoreCase))).Take(10);
+            foreach(var app in matches)
+            {
+                var add=Button("Add "+app.Name,()=>{AddApp(app);search.Clear();});
+                add.Content=Pair(Row(Space(AppImage(app,20),right:10),Label(app.Name)),Label("+  Add",13,"Accent",true));
+                add.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                add.ToolTip=app.Identity;
+                results.Children.Add(Space(add,top:4));
+            }
+            if (results.Children.Count==0)
+                results.Children.Add(Space(Label(loading?"Looking for apps…":"No other matches. Try Browse to select an executable.",13,"Muted"),top:6));
+        }
         void ReloadLists()
         {
-            appList.Children.Clear(); siteList.Children.Clear();
-            foreach (var item in p.Apps)
+            apps.Children.Clear();sites.Children.Clear();
+            foreach(var app in p.Apps)
             {
-                var label = Label(item.Name);
-                label.ToolTip = item.Identity;
-                appList.Children.Add(Space(Pair(label, Button("Remove", ()=>{p.Apps.Remove(item); ReloadLists();})),top:5));
+                var label=Row(Space(AppImage(app,22),right:11),Label(app.Name));
+                label.ToolTip=app.Identity;
+                apps.Children.Add(Space(Pair(label,Button("Remove",()=>{p.Apps.Remove(app);ReloadLists();})),top:6));
             }
-            foreach (var item in p.Sites)
-                siteList.Children.Add(Space(Pair(Label(item.Host + (item.Subdomains ? "  + subdomains" : "")),
-                    Button("Remove", ()=>{p.Sites.Remove(item);ReloadLists();})),top:5));
+            foreach(var site in p.Sites)
+            {
+                var label=Row(Space(SiteImage(site),right:11),Label(site.Host+(site.Subdomains?"  + subdomains":"")));
+                var actions=Row();
+                if(!localIcons.ContainsKey(site.Host))
+                    actions.Children.Add(Space(Button("Load icon",()=>_ = FetchSiteIcon(site,ReloadLists)),right:6));
+                actions.Children.Add(Button("Remove",()=>{p.Sites.Remove(site);ReloadLists();}));
+                sites.Children.Add(Space(Pair(label,actions),top:6));
+            }
+            ShowResults();
         }
         void AddApp(AppRule app)
         {
-            if (!p.Apps.Any(a=>string.Equals(a.Identity,app.Identity,StringComparison.OrdinalIgnoreCase))) p.Apps.Add(app);
+            if(!p.Apps.Any(x=>x.Identity.Equals(app.Identity,StringComparison.OrdinalIgnoreCase))) p.Apps.Add(app);
             ReloadLists();
         }
+        search.TextChanged+=(_,_)=>ShowResults();
+        async Task LoadCatalog()
+        {
+            try { catalog=await Populate(); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
+                or System.ComponentModel.Win32Exception or InvalidOperationException) { /* Browse remains available. */ }
+            loading=false;
+            if(draft!=null && draft.Id==p.Id) ShowResults();
+        }
+        if(!preview) _=LoadCatalog();
         ReloadLists();
-        var browse = Button("Browse…",()=>
+        var browse=Button("Browse…",()=>
         {
-            var dialog = new OpenFileDialog { Filter="Applications|*.exe",Multiselect=true };
-            if (dialog.ShowDialog(this)==true)
-                foreach (var path in dialog.FileNames) AddApp(new(Path.GetFileNameWithoutExtension(path),path));
+            var dialog=new OpenFileDialog {Filter="Applications|*.exe",Multiselect=true};
+            if(dialog.ShowDialog(this)==true)
+                foreach(var path in dialog.FileNames) AddApp(new(Path.GetFileNameWithoutExtension(path),path));
         });
-        var add = Button("Add",()=>
+        var host=Input("","Website domains or URLs");
+        host.AcceptsReturn=true;
+        host.TextWrapping=TextWrapping.Wrap;
+        host.MaxHeight=92;
+        host.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+        var sub=new CheckBox {Content="Include subdomains"};
+        var addSite=Button("Add sites",()=>
         {
-            if (picker.SelectedItem is AppRule app) AddApp(app);
-            else Notice("Pick an application from the list or browse to an executable.");
+            foreach(var site in Site.ParseList(host.Text,sub.IsChecked==true))
+            {
+                p.Sites.RemoveAll(x=>x.Host==site.Host);
+                p.Sites.Add(site);
+            }
+            host.Clear();ReloadLists();Notice("");
         });
-        if (!preview) _ = Populate(picker);
-        var host = Input("","Domain or website address");
-        var sub = new CheckBox { Content="Include subdomains" };
-        var addSite = Button("Add site",()=>
+        var save=Button("Save profile",()=>
         {
-            var site = new Site(Site.Normalize(host.Text),sub.IsChecked==true);
-            p.Sites.RemoveAll(x=>x.Host==site.Host);
-            p.Sites.Add(site); host.Clear(); ReloadLists();
-        });
-        var save = Button("Save profile",()=>
-        {
-            if (!int.TryParse(duration.Text,out var mins)) throw new ArgumentException("Enter a duration in minutes.");
-            Send(new("profile",Profile:p with {Name=name.Text, Minutes=mins}),
-                ()=>{draft=null;selected=p.Id;if (rhythm=="Single round") minutes=mins;page="Focus";});
+            if(!int.TryParse(duration.Text,out int mins)) throw new ArgumentException("Enter minutes per round.");
+            if (!string.IsNullOrWhiteSpace(host.Text)) throw new ArgumentException("Click Add sites or clear the website field before saving.");
+            var updated=p with {Name=name.Text,Minutes=mins};
+            Send(new("profile",Profile:updated),()=>{draft=null;UseProfile(updated);});
         },true);
-        var remove = Button("Delete",()=>
+        var remove=Button("Delete",()=>
         {
-            if (MessageBox.Show(this,"Delete this profile?","UltraFocus",MessageBoxButton.YesNo)==MessageBoxResult.Yes)
+            if(MessageBox.Show(this,"Delete this profile?","UltraFocus",MessageBoxButton.YesNo,
+                MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
                 Send(new("deleteProfile",p.Id),()=>draft=null);
         });
-        remove.IsEnabled=chooser.SelectedIndex>=0 && data.Profiles.Count>1;
-        return Stack(Pair(chooser,Space(newProfile,left:12)),
-            Space(Card(Stack(Pair(Field("Profile name",name),Space(Field("Default minutes",duration),left:15)),
-                Label("Allowed apps",17,"Ink",true,6),
-                Label("Choose installed or running apps. Add Chrome or Edge to browse with the extension.",14,"Muted",false,12),
-                Pair(picker,Row(Space(add,left:10),Space(browse,left:8))),appList,
-                Space(Label("Allowed websites",17,"Ink",true),22,0,8),
-                Pair(host,Space(addSite,left:10)),sub,siteList,
-                Space(Pair(Row(remove, Space(Button("Cancel",()=>{draft=null; page="Focus"; Draw();}),left:10)),save),top:20))),top:16));
+        remove.Visibility=existing?Visibility.Visible:Visibility.Collapsed;
+        remove.IsEnabled=data.Profiles.Count>1;
+        var actions=Pair(remove,Row(Space(Button("Cancel",()=>EditProfile(null)),right:8),save));
+        return Stack(Card(Stack(Label(existing?"Edit profile":"New profile",19,"Ink",true,15),
+            Pair(Field("Name",name),Space(Field("Minutes per round",duration),left:14)),
+            appearance,timing)),
+            Space(Card(Stack(Label("Allowed apps",17,"Ink",true,5),
+                Label("Search installed or running apps. Include Chrome or Edge to browse with the extension.",13,"Muted",false,10),
+                Pair(search,Space(browse,left:8)),results,apps)),top:13),
+            Space(Card(Stack(Label("Allowed websites",17,"Ink",true,5),
+                Label("Paste domains or URLs separated by commas, spaces or new lines.",13,"Muted",false,10),
+                Pair(host,Space(addSite,left:8)),sub,sites)),top:13),
+            Space(actions,top:15));
     }
 
-    static async Task Populate(ComboBox picker)
+    static async Task<List<AppRule>> Populate()
     {
         var list = await Task.Run(() =>
         {
             List<AppRule> apps = [];
+            try
+            {
+                var type=Type.GetTypeFromProgID("Shell.Application");
+                if (type!=null)
+                {
+                    dynamic shell=Activator.CreateInstance(type)!;
+                    foreach(dynamic entry in shell.NameSpace("shell:AppsFolder").Items())
+                    {
+                        string path=entry.Path;
+                        if(string.IsNullOrEmpty(path) || !path.Contains('!') || path.Contains('\\')) continue;
+                        string family=path.Split('!')[0];
+                        if (System.Text.RegularExpressions.Regex.IsMatch(family,@"^[a-zA-Z0-9.-]+_[a-zA-Z0-9]+$"))
+                            apps.Add(new((string)entry.Name,family,true,path));
+                    }
+                }
+            }
+            catch(Exception ex) when (ex is System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
             foreach (var process in Process.GetProcesses())
             {
                 using (process)
@@ -127,7 +186,7 @@ public partial class Shell
             catch (UnauthorizedAccessException) { }
             return apps.DistinctBy(x=>x.Identity,StringComparer.OrdinalIgnoreCase).OrderBy(x=>x.Name).ToList();
         });
-        picker.ItemsSource=list;
+        return list;
     }
 
     int week;

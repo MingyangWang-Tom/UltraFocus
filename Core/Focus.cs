@@ -21,11 +21,16 @@ public sealed class Focus(State state, TimeProvider clock)
     {
         Idle();
         Duration(p.Minutes);
+        new RoundPlan(p.Rounds,p.BreakMinutes).TotalMinutes(p.Minutes);
+        if (p.Accent is < -1 or > 5 || p.Symbol is < -1 or > 7)
+            throw new ArgumentException("Choose a profile color and icon.");
         if (p.Id == Guid.Empty || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 60 ||
             Data.Profiles.Any(x => x.Id != p.Id && string.Equals(x.Name, p.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Choose a unique profile name of 1–60 characters.");
         foreach (var a in p.Apps)
         {
+            if (a.AppId!=null && (!a.Packaged || !a.AppId.StartsWith(a.Identity+"!",StringComparison.OrdinalIgnoreCase)
+                || a.AppId.IndexOfAny(['\\','/',':'])>=0)) throw new ArgumentException("Choose an installed app.");
             if (a.Packaged ? !System.Text.RegularExpressions.Regex.IsMatch(a.Identity, @"^[a-zA-Z0-9.-]+_[a-zA-Z0-9]+$")
                 : !Path.IsPathFullyQualified(a.Identity) || !a.Identity.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                   || a.Identity.IndexOfAny(['*', '?', '%', '\0']) >= 0)

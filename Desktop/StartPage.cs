@@ -103,12 +103,13 @@ public partial class Shell
         profiles.SelectionChanged += (_,_) =>
         {
             if (profiles.SelectedItem is not Profile p || p.Id==selected) return;
-            selected=p.Id;
-            if (rhythm=="Single round") { minutes=p.Minutes; editingMinutes=false; }
+            UseProfile(p);
             Draw();
         };
         List<Preset> choices = [new("Single round",profile.Minutes,1,5),new("Pomodoro",25,4,5),
             new("Deep work",50,2,10),..savedPresets,new("Custom",minutes,rounds,breakMinutes)];
+        if (profile.Rounds>1)
+            choices.Insert(0,new("Profile default",profile.Minutes,profile.Rounds,profile.BreakMinutes));
         var styles = Combo(choices,"Name","Session preset",choices.FindIndex(p=>p.Name==rhythm));
         styles.SelectionChanged += (_,_) =>
         {
@@ -135,7 +136,8 @@ public partial class Shell
             var save = Button("Save preset",()=>
             {
                 var title = name.Text.Trim();
-                if (title=="" || choices.Any(x=>string.Equals(x.Name,title,StringComparison.OrdinalIgnoreCase)))
+                if (title=="" || title.Equals("Profile default",StringComparison.OrdinalIgnoreCase) ||
+                    choices.Any(x=>string.Equals(x.Name,title,StringComparison.OrdinalIgnoreCase)))
                     throw new ArgumentException("Choose a unique preset name.");
                 new RoundPlan(rounds,rounds==1?0:breakMinutes).TotalMinutes(minutes);
                 StorePresets([..savedPresets,new(title,minutes,rounds,rounds==1?5:breakMinutes)]);

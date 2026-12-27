@@ -163,7 +163,9 @@ public partial class Shell : Window
         var shell = new Shell(true);
         shell.data.Mode = Enforcement.WindowGuard;
         shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
-        shell.data.Profiles[0].Apps.Add(new("Code", @"C:\Apps\Code.exe"));
+        shell.data.Profiles[0].Apps.Add(new("Notepad",Path.Combine(Environment.SystemDirectory,"notepad.exe")));
+        shell.data.Profiles[1].Apps.Add(new("Terminal",Path.Combine(Environment.SystemDirectory,"cmd.exe")));
+        shell.data.Profiles[1]=shell.data.Profiles[1] with {Rounds=2,BreakMinutes=10};
         foreach (bool dark in new[]{false,true})
         {
             shell.Theme(dark);
@@ -190,6 +192,17 @@ public partial class Shell : Window
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
                 Render(panel, name, 1100, 710);
+                if (name=="Profiles")
+                {
+                    var duplicate=Descendants(panel).OfType<Button>().First(x=>Equals(x.Content,"Duplicate"));
+                    duplicate.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    var form=(DockPanel)shell.Content;
+                    form.Background=shell.Background;
+                    Render(form,"ProfileEditor",1100,820);
+                    if(shell.draft==null || shell.data.Profiles.Any(p=>p.Id==shell.draft.Id) || shell.draft.Apps.Count!=1)
+                        throw new InvalidOperationException("Profile duplication did not create an independent draft.");
+                    shell.draft=null;
+                }
                 if (name=="Focus")
                 {
                     if (shell.minutes!=25 || shell.rounds!=1)

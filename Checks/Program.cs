@@ -33,6 +33,17 @@ using (var store = new Store(db))
     var state = store.Load();
     var focus = new Focus(state, clock);
     var profile = state.Profiles[0];
+    var sites = Site.ParseList("example.org,  https://docs.test/a\nEXAMPLE.ORG",true);
+    Check(sites.Count==2 && sites.All(x=>x.Subdomains),"bulk website parsing, deduplication and subdomains");
+    Reject(()=>Site.ParseList("docs.test, ftp://test.org",false),"reject malformed batches");
+    var styled=profile with { Rounds=4,BreakMinutes=5,Symbol=3,Accent=1,Sites=sites };
+    var copy=styled.Duplicate("Second study profile");
+    copy.Sites.Clear();
+    Check(copy.Id!=styled.Id && styled.Sites.Count==2 && copy.Rounds==4,"profile copies keep settings and isolate allowlists");
+    focus.Save(copy);
+    Check(Json.Copy(state).Profiles.Single(p=>p.Id==copy.Id) is {Accent:1,Symbol:3,Rounds:4,BreakMinutes:5},"profile style and preferred timing round trip");
+    Reject(()=>focus.Save(copy with {Rounds=5,Minutes=150}),"profile defaults respect session limit");
+    focus.DeleteProfile(copy.Id);
     Reject(() => focus.Start(profile.Id, 1), "consent required");
     state.Mode = Enforcement.WindowGuard;
     focus.Save(profile with { Sites = [new("https://EXAMPLE.org/path?q=123")] });
