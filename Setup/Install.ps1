@@ -71,6 +71,7 @@ $run.SetValue('UltraFocus','"'+$directory+'\UltraFocus.exe" --tray')
 $run.Close()
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'UltraFocus.lnk'))
 $link.TargetPath = "$directory\UltraFocus.exe"
+$link.IconLocation = "$directory\UltraFocus.exe,0"
 $link.WorkingDirectory = $directory
 $link.Save()
 Write-Output "UltraFocus installed. Open UltraFocus from Start. Load the extension from $directory\Extension"

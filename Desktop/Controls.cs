@@ -106,7 +106,12 @@ public partial class Shell
         if (page != "Profiles") draft = null;
         if (page != "Schedule") editingSchedule = null;
         var side = new DockPanel { Width = 194, Background = B("Surface"), LastChildFill = true };
-        StackPanel Logo() => Row(Card(Icon("\uE7C1","Surface",21), 9, "Primary", 13), Space(Label("UltraFocus",19,"Ink",true),left:10));
+        StackPanel Logo()
+        {
+            var mark = new Image { Source=base.Icon, Width=42, Height=42 };
+            RenderOptions.SetBitmapScalingMode(mark,BitmapScalingMode.HighQuality);
+            return Row(mark, Space(Label("UltraFocus",19,"Ink",true),left:10));
+        }
         var nav = Stack(Space(Logo(),28,0,38,17));
         foreach (var (text, glyph) in new[] { ("Focus","\uE916"), ("Profiles","\uE8FD"), ("Schedule","\uE787"), ("Settings","\uE713") })
         {

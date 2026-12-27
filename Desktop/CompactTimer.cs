@@ -216,7 +216,7 @@ public partial class Shell
         var area = SystemParameters.WorkArea;
         mini = new Window
         {
-            Title = "UltraFocus timer", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            Title = "UltraFocus timer", Icon=base.Icon, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
             AllowsTransparency = true, Background = Brushes.Transparent, Topmost = timerOptions.Pin,
             Opacity = timerOptions.Opacity/100d,
             ShowInTaskbar = false, ShowActivated = false, SizeToContent = SizeToContent.WidthAndHeight,

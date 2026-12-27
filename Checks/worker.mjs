@@ -4,6 +4,13 @@ import {createHash} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 
 const manifest = JSON.parse(readFileSync(new URL("../Extension/manifest.json", import.meta.url)));
+for (const icons of [manifest.icons, manifest.action.default_icon]) {
+  for (const [size, file] of Object.entries(icons)) {
+    const png = readFileSync(new URL("../Extension/"+file,import.meta.url));
+    assert.equal(png.readUInt32BE(16), Number(size));
+    assert.equal(png.readUInt32BE(20), Number(size));
+  }
+}
 const id = createHash("sha256").update(Buffer.from(manifest.key,"base64")).digest("hex")
   .slice(0,32).replace(/./g, n=>String.fromCharCode(97+parseInt(n,16)));
 const prefix = "chrome-extension://" + id + "/";

@@ -11,6 +11,12 @@ public partial class Shell : Window
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     readonly EventWaitHandle show = new(false, EventResetMode.AutoReset, @"Local\UltraFocus.Show");
     readonly Forms.NotifyIcon? tray;
+    static readonly Uri AppIconUri=new("pack://application:,,,/UltraFocus.ico");
+    static System.Drawing.Icon TrayIcon()
+    {
+        using var stream=Application.GetResourceStream(AppIconUri).Stream;
+        return new System.Drawing.Icon(stream,Forms.SystemInformation.SmallIconSize);
+    }
     readonly Guard? guard;
     readonly bool preview;
     State data = new();
@@ -28,6 +34,9 @@ public partial class Shell : Window
         this.preview = preview;
         Width = 1120; Height = 760; MinWidth = 970; MinHeight = 655;
         Title = "UltraFocus"; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        // The first ICO frame is for the tray. Use the largest for in-app artwork.
+        base.Icon=new IconBitmapDecoder(AppIconUri,BitmapCreateOptions.None,BitmapCacheOption.OnLoad)
+            .Frames.MaxBy(f=>f.PixelWidth);
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         FontSize = 14;
         UseLayoutRounding = true;
@@ -36,7 +45,8 @@ public partial class Shell : Window
         compact = File.Exists(TimerPreference);
         clockFormat = new(File.Exists(AmPmPreference));
         StateChanged += (_,_) => SyncTimerWindow();
-        tray = new Forms.NotifyIcon { Text = "UltraFocus", Visible = true, Icon = System.Drawing.SystemIcons.Application };
+        var trayIcon=TrayIcon();
+        tray = new Forms.NotifyIcon { Text = "UltraFocus", Icon = trayIcon, Visible = true };
         tray.DoubleClick += (_, _) => Reveal();
         tray.BalloonTipClicked += (_, _) => { if (page=="Complete") Reveal(); };
         var menu = new Forms.ContextMenuStrip();
@@ -52,7 +62,7 @@ public partial class Shell : Window
         LoadTimerOptions();
         guard = new(Dispatcher);
         Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
-        Closed += (_, _) => { timer.Stop(); mini?.Close(); guard.Dispose(); tray.Dispose(); show.Dispose(); };
+        Closed += (_, _) => { timer.Stop(); mini?.Close(); guard.Dispose(); tray.Dispose(); trayIcon.Dispose(); show.Dispose(); };
         Content = Center(Label("Connecting to UltraFocus…",18));
     }
 
@@ -172,6 +182,10 @@ public partial class Shell : Window
     {
         Directory.CreateDirectory("artifacts");
         var shell = new Shell(true);
+        using var trayIcon=TrayIcon();
+        if (trayIcon.Handle==IntPtr.Zero || !new IconBitmapDecoder(AppIconUri,BitmapCreateOptions.None,
+                BitmapCacheOption.OnLoad).Frames.Select(f=>f.PixelWidth).Order().SequenceEqual([16,20,24,28,32,40,48,64,96,128,256]))
+            throw new InvalidOperationException("The Windows icon is missing required resolutions.");
         shell.data.Mode = Enforcement.WindowGuard;
         shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
         shell.data.Profiles[0].Apps.Add(new("Notepad",Path.Combine(Environment.SystemDirectory,"notepad.exe")));

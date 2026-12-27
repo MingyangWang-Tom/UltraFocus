@@ -44,7 +44,7 @@ foreach ($dll in 'System.Diagnostics.EventLog.dll','System.Diagnostics.EventLog.
     $file = Join-Path $PSScriptRoot "runtimes\win\lib\net10.0\$dll"
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
 }
-foreach ($name in 'manifest.json','pause.html','pause.js','worker.js','rules.mjs') {
+foreach ($name in 'manifest.json','pause.html','pause.js','worker.js','rules.mjs','icon-16.png','icon-32.png','icon-48.png','icon-128.png') {
     $path = Join-Path $PSScriptRoot "Extension\$name"
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
 }
