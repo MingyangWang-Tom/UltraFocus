@@ -9,20 +9,44 @@ public partial class Shell
     Window? mini;
     TextBlock? miniTime, miniLabel;
 
+    void SaveTimerPreference(bool showTimer)
+    {
+        if (!preview)
+        {
+            Directory.CreateDirectory(Home);
+            if (showTimer) File.WriteAllText(TimerPreference, "1");
+            else File.Delete(TimerPreference);
+        }
+        compact = showTimer;
+    }
+
+    StackPanel TimerActions()
+    {
+        Button Minimize(string label, string glyph, bool showTimer)
+        {
+            var action = Button(label, () =>
+            {
+                SaveTimerPreference(showTimer);
+                PresentSession();
+            });
+            action.Content = Row(Space(Icon(glyph,"Accent",15),right:8),Label(label,14,"Ink",true));
+            action.Background = B("Surface");
+            action.BorderBrush = B("Line");
+            action.ToolTip = "Minimize now and remember this choice for future sessions.";
+            System.Windows.Automation.AutomationProperties.SetName(action, "Minimize to " + label);
+            return action;
+        }
+        return Row(Space(Label("Minimize to",13,"Muted"),right:10),
+            Minimize("Small timer","\uE8A7",true),Space(Minimize("Taskbar","\uE921",false),left:8));
+    }
+
     FrameworkElement TimerPreferences()
     {
         var choose = Combo(new[] { new { Name = "Minimize to taskbar" }, new { Name = "Show a small timer" } },
             "Name", "When focus starts", compact ? 1 : 0);
-        choose.SelectionChanged += (_,_) => Safe(() =>
-        {
-            Directory.CreateDirectory(Home);
-            bool showTimer = choose.SelectedIndex == 1;
-            if (showTimer) File.WriteAllText(TimerPreference, "1");
-            else File.Delete(TimerPreference);
-            compact = showTimer;
-        });
+        choose.SelectionChanged += (_,_) => Safe(() => SaveTimerPreference(choose.SelectedIndex == 1));
         return Stack(Label("When focus starts",14,"Ink",true,8),choose,
-            Space(Label("The small timer stays on top. Drag it to move it or select Open to return.",13,"Muted"),8,0,14));
+            Space(Label("You can switch this choice during a session. Drag the small timer to move it or select Open to return.",13,"Muted"),8,0,14));
     }
 
     static string Countdown(TimeSpan remaining) => remaining.ToString(
@@ -65,8 +89,8 @@ public partial class Shell
 
     void PresentSession()
     {
-        mini?.Close();
-        if (data.Active == null || preview) return;
+        if (preview) return;
+        if (data.Active == null) { mini?.Close(); return; }
         // Keep the main window available in the taskbar, even for a tray launch.
         WindowState = WindowState.Minimized;
         if (!IsVisible)
@@ -75,7 +99,17 @@ public partial class Shell
             Show();
             ShowActivated = true;
         }
-        if (!compact) return;
+        SyncTimerWindow();
+    }
+
+    void SyncTimerWindow()
+    {
+        if (!compact || data.Active == null || WindowState != WindowState.Minimized || !IsVisible)
+        {
+            mini?.Close();
+            return;
+        }
+        if (mini != null) return;
         var area = SystemParameters.WorkArea;
         mini = new Window
         {

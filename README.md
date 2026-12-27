@@ -15,7 +15,7 @@ Closing the app sends it to the tray. Double-click the tray icon to reopen it. W
 
 ### Timer, rounds and breaks
 
-In **Settings → When focus starts**, choose **Minimize to taskbar** (default) or **Show a small timer**. Both manual and scheduled sessions minimize the main window. The optional always-on-top timer can be dragged by its left side. Click **Open** or restore UltraFocus from the taskbar to return to the main view.
+In **Settings → When focus starts**, choose **Minimize to taskbar** (default) or **Show a small timer**. Both manual and scheduled sessions minimize the main window. Drag the small timer by its left side to move it. Click **Open** or restore UltraFocus from the taskbar to return to the main view. During focus or a break, select **Small timer** or **Taskbar** at the top of the window to minimize immediately and remember that choice. The session keeps running.
 
 - **Focus** uses the selected duration for each round. Choose the total number of rounds and the break length. Four 25-minute rounds with three 5-minute breaks take 115 minutes.
 - **Schedule** uses local start and end times in 24-hour format. The end time includes all breaks. For example, 09:00–10:55 fits those same four rounds. The preview divides the available focus time evenly, spreading leftover seconds across rounds. An earlier end time means the following day. The full block can span up to 12 hours.

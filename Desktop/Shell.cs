@@ -35,7 +35,7 @@ public partial class Shell : Window
         Theme(!preview && File.Exists(Path.Combine(Home,"dark")));
         if (preview) return;
         compact = File.Exists(TimerPreference);
-        StateChanged += (_,_) => { if (WindowState != WindowState.Minimized) mini?.Close(); };
+        StateChanged += (_,_) => SyncTimerWindow();
         tray = new Forms.NotifyIcon { Text = "UltraFocus", Visible = true, Icon = System.Drawing.SystemIcons.Application };
         tray.DoubleClick += (_, _) => Reveal();
         var menu = new Forms.ContextMenuStrip();
@@ -176,6 +176,17 @@ public partial class Shell : Window
                 Render(panel, name, 1100, 710);
                 if (name is "Active" or "Break")
                 {
+                    // Exercise both buttons without writing preferences or touching other windows.
+                    var session = shell.data.Active;
+                    var actions = shell.TimerActions();
+                    var buttons = actions.Children.OfType<Button>().ToArray();
+                    if (buttons.Length != 2) throw new InvalidOperationException("Missing timer controls.");
+                    foreach (var (button, small) in buttons.Zip(new[]{true,false}))
+                    {
+                        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                        if (shell.compact != small || shell.data.Active != session)
+                            throw new InvalidOperationException("Switching timer views must preserve the active session.");
+                    }
                     var face = shell.TimerFace();
                     shell.UpdateMini();
                     Render(face, name=="Active" ? "Timer" : "BreakTimer", 265, 85);

@@ -124,7 +124,8 @@ public partial class Shell
         var shell = new DockPanel();
         shell.Children.Add(side);
         var main = new DockPanel { Margin = new Thickness(30,28,30,20) };
-        var heading = Pair(Label(page,29,"Ink",true), Pill(data.Active != null ? "In session" : DateTime.Now.ToString("dddd, MMM d")));
+        var heading = Pair(Label(page,29,"Ink",true), data.Active == null
+            ? Pill(DateTime.Now.ToString("dddd, MMM d")) : TimerActions());
         banner = Label("",14,"Bad",true,14);
         var top = Stack(Space(heading,bottom:24), banner);
         DockPanel.SetDock(top, Dock.Top);
