@@ -14,6 +14,19 @@ void Reject(Action action, string name)
 }
 
 var clock = new TestClock();
+var military = new ClockFormat(false);
+var amPm = new ClockFormat(true);
+var morning = new Schedule(Guid.NewGuid(),Guid.NewGuid(),new(2026,1,5),new(8,0),2,240);
+Check(military.Range(morning)=="8:00 – 12:00","weekly range on one line");
+Check(amPm.Range(morning)=="8:00 AM – 12:00 PM","weekly range across noon");
+Check(amPm.Range(morning with {Time=new(23,30), Minutes=30})=="11:30 PM – 12:00 AM","midnight range");
+Check(amPm.Parse("12:00 am")==TimeOnly.MinValue && amPm.Parse("12:00PM")==new TimeOnly(12,0),"AM/PM input");
+Reject(()=>amPm.Parse("8:00"),"require meridiem in 12-hour mode");
+Reject(()=>military.Parse("25:00"),"invalid 24-hour input");
+Check(Enumerable.Range(0,1440).All(i=>{
+    var value = TimeOnly.MinValue.AddMinutes(i);
+    return military.Parse(military.Format(value))==value && amPm.Parse(amPm.Format(value))==value;
+}), "preserve every minute when switching clock format");
 var db = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".db");
 using (var store = new Store(db))
 {

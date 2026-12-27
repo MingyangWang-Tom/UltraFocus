@@ -35,6 +35,7 @@ public partial class Shell : Window
         Theme(!preview && File.Exists(Path.Combine(Home,"dark")));
         if (preview) return;
         compact = File.Exists(TimerPreference);
+        clockFormat = new(File.Exists(AmPmPreference));
         StateChanged += (_,_) => SyncTimerWindow();
         tray = new Forms.NotifyIcon { Text = "UltraFocus", Visible = true, Icon = System.Drawing.SystemIcons.Application };
         tray.DoubleClick += (_, _) => Reveal();
@@ -119,14 +120,14 @@ public partial class Shell : Window
         {
             page = "Focus";
             redraw = true;
-            if (data.Active != null) Notify(PhaseName(data.Active), data.Active.Profile.Name + " until " + data.Active.Phase.End.ToLocalTime().ToString("t"));
+            if (data.Active != null) Notify(PhaseName(data.Active), data.Active.Profile.Name + " until " + clockFormat.Local(data.Active.Phase.End));
             else Notify("Session finished", data.Warning ?? "Your apps and sites are available again.");
         }
         else if (data.Active is { } current && previous?.PhaseIndex != current.PhaseIndex)
         {
             redraw = true;
             Notify(PhaseName(current), (current.Phase.IsBreak ? "Focus resumes at " : "Focus until ") +
-                current.Phase.End.ToLocalTime().ToString("t"));
+                clockFormat.Local(current.Phase.End));
         }
         else if (redraw && data.Warning != null) Notify("Protection needs attention", data.Warning);
         if (previous?.Passes.Count != data.Active?.Passes.Count || (changed && page == "Settings")) redraw = true;
@@ -166,6 +167,12 @@ public partial class Shell : Window
             shell.Theme(dark);
             foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","Break","End early"})
             {
+                if (name=="Schedule")
+                {
+                    Schedule Example(int days,int hour,int minutes) => new(Guid.NewGuid(),shell.data.Profiles[0].Id,
+                        DateOnly.FromDateTime(DateTime.Today),new(hour,0),days,minutes);
+                    shell.data.Schedules = [Example(42,8,240),Example(10,13,90),Example(16,23,120)];
+                }
                 if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25,4,5);
                 if (name == "Break" && shell.data.Active is { } first)
                     shell.data.Active = first with { Start=first.Start.AddMinutes(-25), End=first.End.AddMinutes(-25), PhaseIndex=1 };
@@ -174,6 +181,26 @@ public partial class Shell : Window
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
                 Render(panel, name, 1100, 710);
+                if (name=="Schedule")
+                {
+                    var format = Descendants(panel).OfType<ComboBox>().Single(x =>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="Time format");
+                    var from = Descendants(panel).OfType<TextBox>().Single(x =>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="Start time");
+                    var to = Descendants(panel).OfType<TextBox>().Single(x =>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="End time");
+                    from.Text = "11:45";
+                    to.Text = "13:15";
+                    format.SelectedIndex = 1;
+                    Render(panel, "Schedule-AMPM", 1100, 710);
+                    if (from.Text != "11:45 AM" || to.Text != "1:15 PM" ||
+                        !Descendants(panel).OfType<TextBlock>().Any(t => t.Text == "8:00 AM – 12:00 PM"))
+                        throw new InvalidOperationException("AM/PM schedule did not update correctly.");
+                    format.SelectedIndex = 0;
+                    if (from.Text != "11:45" || to.Text != "13:15")
+                        throw new InvalidOperationException("Clock format changed the draft schedule.");
+                    shell.data.Schedules.Clear();
+                }
                 if (name is "Active" or "Break")
                 {
                     // Exercise both buttons without writing preferences or touching other windows.
@@ -193,6 +220,15 @@ public partial class Shell : Window
                 }
             }
             shell.data.Active = null;
+            static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+            {
+                for (int i=0; i<VisualTreeHelper.GetChildrenCount(parent); i++)
+                {
+                    var child = VisualTreeHelper.GetChild(parent,i);
+                    yield return child;
+                    foreach (var item in Descendants(child)) yield return item;
+                }
+            }
             void Render(FrameworkElement panel, string name, int width, int height)
             {
                 panel.Measure(new Size(width,height));

@@ -79,7 +79,7 @@ public partial class Shell
             timerPanel.Children.Add(Center(Label(resting ? "Apps and websites are available during this break."
                 : "Your allowlist is locked for this session.",14,"Muted")));
             if (active.Rounds > 1)
-                timerPanel.Children.Add(Center(Space(Label($"Session ends at {active.End.ToLocalTime():t}",14,"Accent",true),top:10)));
+                timerPanel.Children.Add(Center(Space(Label($"Session ends at {clockFormat.Local(active.End)}",14,"Accent",true),top:10)));
             timerPanel.Children.Add(Space(Button("End early", () => { page="End early"; Draw(); }),26,12,10,12));
         }
         grid.Children.Add(Card(timerPanel,24));
@@ -120,7 +120,8 @@ public partial class Shell
         right.Children.Add(Card(items));
         var next = data.Upcoming(DateTimeOffset.UtcNow,TimeZoneInfo.Local).FirstOrDefault();
         var note = next == null ? "No upcoming sessions" :
-            data.Profiles.Single(x => x.Id == next.Rule.ProfileId).Name + " · " + next.Start.ToLocalTime().ToString("ddd, MMM d · h:mm tt");
+            data.Profiles.Single(x => x.Id == next.Rule.ProfileId).Name + " · " +
+            next.Start.ToLocalTime().ToString("ddd, MMM d") + " · " + clockFormat.Local(next.Start);
         var schedule = Stack(Row(Space(Icon("\uE787"),right:10),Label("Up next",16,"Ink",true)),
             Space(Label(note,14,"Muted"),top:12));
         if (active == null) schedule.Children.Add(Space(Button("View schedule", () => {page="Schedule";Draw();}),top:18));
@@ -144,7 +145,7 @@ public partial class Shell
         ring.Stroke=B(phase?.IsBreak==true ? "Good" : "Primary");
         ring.StrokeDashArray = new DoubleCollection { Math.Max(.001,89.22 * fraction), 100 };
         clockNote.Text = phase == null ? (rounds>1 ? "Per focus round" : "Focus time") :
-            (phase.IsBreak ? "Focus resumes at " : "Until ") + phase.End.ToLocalTime().ToString("t");
+            (phase.IsBreak ? "Focus resumes at " : "Until ") + clockFormat.Local(phase.End);
         var missing = (active?.Profile ?? data.Profiles.FirstOrDefault(x=>x.Id == selected) ?? data.Profiles[0]).Apps.Select(a=>System.IO.Path.GetFileName(a.Identity).ToLowerInvariant())
             .Where(x=>x=="chrome.exe" && !connected.Contains("chrome") || x=="msedge.exe" && !connected.Contains("edge"))
             .Select(x=>x=="chrome.exe" ? "Chrome" : "Edge").ToList();

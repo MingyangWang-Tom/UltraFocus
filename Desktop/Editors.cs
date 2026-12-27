@@ -131,37 +131,66 @@ public partial class Shell
     }
 
     int week;
-    static string TimeRange(Schedule entry) =>
-        $"{entry.Time:HH:mm} – {entry.EndTime:HH:mm}" + (entry.EndTime < entry.Time ? " (+1 day)" : "");
+    static string AmPmPreference => Path.Combine(Home, "clock-am-pm");
+    ClockFormat clockFormat;
+    string TimeRange(Schedule entry) =>
+        clockFormat.Range(entry) + (entry.EndTime < entry.Time ? " (+1 day)" : "");
 
-    static TimeOnly ParseTime(string value)
+    ComboBox ClockChoice(Action<ClockFormat>? refresh = null)
     {
-        if (TimeOnly.TryParseExact(value.Trim(), "H:mm", System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None, out var time)) return time;
-        throw new ArgumentException("Use 24-hour times, for example 09:00 and 10:30.");
+        var choose = Combo(new[] {new {Name="24-hour"},new {Name="AM/PM"}},
+            "Name","Time format",clockFormat.UseAmPm ? 1 : 0);
+        choose.SelectionChanged += (_,_) => Safe(()=>
+        {
+            var previous = clockFormat;
+            var next = new ClockFormat(choose.SelectedIndex == 1);
+            if (next == previous) return;
+            try
+            {
+                if (!preview)
+                {
+                    Directory.CreateDirectory(Home);
+                    if (next.UseAmPm) File.WriteAllText(AmPmPreference,"1");
+                    else File.Delete(AmPmPreference);
+                }
+            }
+            catch
+            {
+                choose.SelectedIndex = previous.UseAmPm ? 1 : 0;
+                throw;
+            }
+            clockFormat = next;
+            refresh?.Invoke(previous);
+        });
+        return choose;
     }
 
-    FrameworkElement SchedulePage()
+    FrameworkElement WeekOverview(DateOnly monday)
     {
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        var monday = today.AddDays(week*7-((int)today.DayOfWeek+6)%7);
-        var calendar = new UniformGrid { Columns=7 };
+        var calendar = new UniformGrid { Columns = clockFormat.UseAmPm ? 4 : 7 };
+        // Wrap the week on narrow screens instead of breaking a single time range.
+        calendar.SizeChanged += (_,e) =>
+            calendar.Columns = e.NewSize.Width >= 7 * (clockFormat.UseAmPm ? 158 : 104) ? 7 : 4;
         for (int i=0;i<7;i++)
         {
             var date = monday.AddDays(i);
-            var column = Stack(Center(Label(date.ToString("ddd"),13,"Muted",true)),Center(Label(date.Day.ToString(),21,date==today?"Accent":"Ink",true,7)));
+            var column = Stack(Center(Space(Label(date.ToString("ddd"),13,"Muted",true),top:5)),
+                Center(Label(date.Day.ToString(),21,date==today?"Accent":"Ink",true,3)));
             column.MinHeight=78;
             foreach (var entry in data.Schedules.Where(x=>x.On(date)).OrderBy(x=>x.Time))
             {
-                var text = Label($"{entry.Time:HH:mm}\n{entry.EndTime:HH:mm}",13,"Accent",true);
-                text.ToolTip=data.Profiles.Single(x=>x.Id==entry.ProfileId).Name+" · "+TimeRange(entry);
-                column.Children.Add(Center(text));
+                var text = Label(clockFormat.Range(entry),13,"Accent",true);
+                text.TextWrapping = TextWrapping.NoWrap;
+                var line = Stack(Center(text));
+                if (entry.EndTime < entry.Time) line.Children.Add(Center(Label("+1 day",11,"Muted")));
+                var eventCard = Card(line,0,"Surface",7);
+                eventCard.Padding = new Thickness(0,5,0,5);
+                eventCard.ToolTip = data.Profiles.Single(x=>x.Id==entry.ProfileId).Name+" · "+TimeRange(entry);
+                column.Children.Add(Space(eventCard,top:4));
             }
-            calendar.Children.Add(Space(Card(column,9,date==today?"Tint":"Soft",11),right:4));
+            calendar.Children.Add(Space(Card(column,4,date==today?"Tint":"Soft",11),right:4,bottom:4));
         }
-        var title = Pair(Label($"{monday:MMM d} – {monday.AddDays(6):MMM d, yyyy}",18,"Ink",true),
-            Row(Button("‹",()=>{week--;Draw();}),Space(Button("Today",()=>{week=0; Draw();}),left:5),
-                Space(Button("›",()=>{week++;Draw();}),left:5)));
         var items = Stack();
         foreach (var s in data.Schedules.OrderBy(x=>x.Time))
         {
@@ -172,15 +201,42 @@ public partial class Shell
             items.Children.Add(Space(Pair(Stack(Label($"{profile}  ·  {TimeRange(s)}",15,"Ink",true),
                 Label(details,13,"Muted")),Button("Remove",()=>Send(new("deleteSchedule",s.Id)))),top:15));
         }
+        return Stack(Space(calendar,top:15),items);
+    }
+
+    FrameworkElement SchedulePage()
+    {
         var profileBox = Combo(data.Profiles,"Name","Scheduled profile");
         var now = DateTime.Now;
         var start = now.Date.AddMinutes(15 * (1 + (int)now.TimeOfDay.TotalMinutes / 15));
         var dateBox = new DatePicker {SelectedDate=start.Date, MinWidth=140, VerticalContentAlignment=VerticalAlignment.Center,
             Foreground=Brushes.Black,Background=Brushes.White};
-        var time = Input(start.ToString("HH':'mm"),"Start time",94);
-        var end = Input(start.AddMinutes(data.Profiles[0].Minutes).ToString("HH':'mm"),"End time",94);
+        var time = Input(clockFormat.Format(TimeOnly.FromDateTime(start)),"Start time",110);
+        var end = Input(clockFormat.Format(TimeOnly.FromDateTime(start.AddMinutes(data.Profiles[0].Minutes))),"End time",110);
+        var overview = new Border();
+        var dates = Label("",18,"Ink",true);
         var summary = Label("",14,"Accent",true);
         var plan = new RoundPlan(1,0);
+        void ShowWeek(int offset)
+        {
+            week = offset;
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var monday = today.AddDays(week*7-((int)today.DayOfWeek+6)%7);
+            dates.Text = $"{monday:MMM d} – {monday.AddDays(6):MMM d, yyyy}";
+            overview.Child = WeekOverview(monday);
+        }
+        ShowWeek(week);
+        var format = ClockChoice(previous =>
+        {
+            foreach (var box in new[]{time,end})
+            {
+                if (previous.TryParse(box.Text, out var parsed)) box.Text = clockFormat.Format(parsed);
+            }
+            ShowWeek(week);
+            PreviewSchedule();
+        });
+        var title = Pair(dates, Row(Space(format,right:14), Button("‹",()=>ShowWeek(week-1)),
+            Space(Button("Today",()=>ShowWeek(0)),left:5), Space(Button("›",()=>ShowWeek(week+1)),left:5)));
         var fields = RoundFields(1,5,(count,gap)=>
         {
             plan = new(count,count>1 ? gap : 0);
@@ -190,8 +246,8 @@ public partial class Shell
         {
             try
             {
-                var from = ParseTime(time.Text);
-                var to = ParseTime(end.Text);
+                var from = clockFormat.Parse(time.Text);
+                var to = clockFormat.Parse(end.Text);
                 int span = Schedule.SpanMinutes(from,to);
                 summary.Text = Breakdown(plan,span) + (to < from ? " · Ends the following day" : "");
                 summary.Foreground = B("Accent");
@@ -211,16 +267,16 @@ public partial class Shell
         }
         var create = Button("Add schedule",()=>
         {
-            var local = ParseTime(time.Text);
-            int mins = Schedule.SpanMinutes(local, ParseTime(end.Text));
+            var local = clockFormat.Parse(time.Text);
+            int mins = Schedule.SpanMinutes(local, clockFormat.Parse(end.Text));
             if (mask == 0 && dateBox.SelectedDate == null) throw new ArgumentException("Choose a date.");
             Send(new("schedule",Schedule:new(Guid.NewGuid(),((Profile)profileBox.SelectedItem).Id,
                 DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins,plan.Rounds,plan.BreakMinutes)));
         },true);
-        return Stack(Card(Stack(title,Space(calendar,top:15),items)),
+        return Stack(Card(Stack(title,overview)),
             Space(Card(Stack(Label("Schedule a session",18,"Ink",true,15),
                 Pair(Field("Profile",profileBox),Row(Space(Field("Date",dateBox),left:12),
-                    Space(Field("Start · 24h",time),left:12),Space(Field("End · 24h",end),left:12))),
+                    Space(Field("Start",time),left:12),Space(Field("End",end),left:12))),
                 Space(fields,bottom:16),
                 Label("Repeat weekly  ·  Leave unchecked for a one-time session",13,"Muted",true),
                 weekDays,Space(Pair(summary,create),top:14))),top:16));
@@ -257,6 +313,6 @@ public partial class Shell
                 Row(Pill(connected.Contains("chrome")?"Chrome connected":"Chrome offline"),
                     Space(Pill(connected.Contains("edge")?"Edge connected":"Edge offline"),left:10)),
                 Space(instructions,12,0,14),open)),top:15),
-            Space(Card(Stack(Label("Preferences",18,"Ink",true,8),darkBox,startup)),top:15));
+            Space(Card(Stack(Label("Preferences",18,"Ink",true,8),Field("Time format",ClockChoice()),darkBox,startup)),top:15));
     }
 }
