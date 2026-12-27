@@ -131,6 +131,16 @@ public partial class Shell
     }
 
     int week;
+    static string TimeRange(Schedule entry) =>
+        $"{entry.Time:HH:mm} – {entry.EndTime:HH:mm}" + (entry.EndTime < entry.Time ? " (+1 day)" : "");
+
+    static TimeOnly ParseTime(string value)
+    {
+        if (TimeOnly.TryParseExact(value.Trim(), "H:mm", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var time)) return time;
+        throw new ArgumentException("Use 24-hour times, for example 09:00 and 10:30.");
+    }
+
     FrameworkElement SchedulePage()
     {
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
@@ -143,8 +153,8 @@ public partial class Shell
             column.MinHeight=78;
             foreach (var entry in data.Schedules.Where(x=>x.On(date)).OrderBy(x=>x.Time))
             {
-                var text = Label(entry.Time.ToString("HH:mm"),13,"Accent",true);
-                text.ToolTip=data.Profiles.Single(x=>x.Id==entry.ProfileId).Name+" · "+entry.Minutes+" min";
+                var text = Label($"{entry.Time:HH:mm}\n{entry.EndTime:HH:mm}",13,"Accent",true);
+                text.ToolTip=data.Profiles.Single(x=>x.Id==entry.ProfileId).Name+" · "+TimeRange(entry);
                 column.Children.Add(Center(text));
             }
             calendar.Children.Add(Space(Card(column,9,date==today?"Tint":"Soft",11),right:4));
@@ -158,16 +168,32 @@ public partial class Shell
             string days = s.Days==0 ? s.Date.ToString("MMM d, yyyy") :
                 string.Join(", ",Enumerable.Range(0,7).Where(i=>(s.Days & 1<<i)!=0).Select(i=>((DayOfWeek)i).ToString()[..3]));
             string profile = data.Profiles.Single(x=>x.Id==s.ProfileId).Name;
-            items.Children.Add(Space(Pair(Stack(Label($"{profile}  ·  {s.Time:HH:mm}  ·  {s.Minutes} min",15,"Ink",true),
+            items.Children.Add(Space(Pair(Stack(Label($"{profile}  ·  {TimeRange(s)}",15,"Ink",true),
                 Label(days,13,"Muted")),Button("Remove",()=>Send(new("deleteSchedule",s.Id)))),top:15));
         }
         var profileBox = Combo(data.Profiles,"Name","Scheduled profile");
-        var start = DateTime.Now.AddHours(1);
+        var now = DateTime.Now;
+        var start = now.Date.AddMinutes(15 * (1 + (int)now.TimeOfDay.TotalMinutes / 15));
         var dateBox = new DatePicker {SelectedDate=start.Date, MinWidth=140, VerticalContentAlignment=VerticalAlignment.Center,
             Foreground=Brushes.Black,Background=Brushes.White};
-        var time = Input(start.ToString("HH:mm"),"Start time",100);
-        var duration = Input(data.Profiles[0].Minutes.ToString(),"Duration",87);
-        profileBox.SelectionChanged += (_,_)=>{if(profileBox.SelectedItem is Profile p)duration.Text=p.Minutes.ToString();};
+        var time = Input(start.ToString("HH':'mm"),"Start time",94);
+        var end = Input(start.AddMinutes(data.Profiles[0].Minutes).ToString("HH':'mm"),"End time",94);
+        var summary = Label("",14,"Accent",true);
+        void PreviewSchedule()
+        {
+            try
+            {
+                var from = ParseTime(time.Text);
+                var to = ParseTime(end.Text);
+                int span = Schedule.SpanMinutes(from,to);
+                summary.Text = $"{span} min total" + (to < from ? " · Ends the following day" : "");
+                summary.Foreground = B("Accent");
+            }
+            catch (ArgumentException ex) { summary.Text=ex.Message; summary.Foreground=B("Bad"); }
+        }
+        time.TextChanged += (_,_)=>PreviewSchedule();
+        end.TextChanged += (_,_)=>PreviewSchedule();
+        PreviewSchedule();
         var weekDays = new WrapPanel();
         int mask=0;
         foreach (int day in new[]{1,2,3,4,5,6,0})
@@ -178,17 +204,18 @@ public partial class Shell
         }
         var create = Button("Add schedule",()=>
         {
-            if (!TimeOnly.TryParse(time.Text,out var local) || !int.TryParse(duration.Text,out int mins) || dateBox.SelectedDate==null)
-                throw new ArgumentException("Enter a start time and a duration in minutes.");
+            var local = ParseTime(time.Text);
+            int mins = Schedule.SpanMinutes(local, ParseTime(end.Text));
+            if (mask == 0 && dateBox.SelectedDate == null) throw new ArgumentException("Choose a date.");
             Send(new("schedule",Schedule:new(Guid.NewGuid(),((Profile)profileBox.SelectedItem).Id,
-                DateOnly.FromDateTime(dateBox.SelectedDate.Value),local,mask,mins)));
+                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins)));
         },true);
         return Stack(Card(Stack(title,Space(calendar,top:15),items)),
             Space(Card(Stack(Label("Schedule a session",18,"Ink",true,15),
                 Pair(Field("Profile",profileBox),Row(Space(Field("Date",dateBox),left:12),
-                    Space(Field("Start · 24h",time),left:12),Space(Field("Minutes",duration),left:12))),
+                    Space(Field("Start · 24h",time),left:12),Space(Field("End · 24h",end),left:12))),
                 Label("Repeat weekly  ·  Leave unchecked for a one-time session",13,"Muted",true),
-                weekDays,Space(Pair(Label("Starts automatically in your local time.",13,"Muted"),create),top:14))),top:16));
+                weekDays,Space(Pair(summary,create),top:14))),top:16));
     }
 
     FrameworkElement Settings()

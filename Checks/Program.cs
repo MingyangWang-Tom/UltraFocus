@@ -56,6 +56,13 @@ using (var store = new Store(db))
     var repeated = monday with { Days=0,Date=new(2026,11,1),Time=new(1,30) };
     Check(skipped.Start(skipped.Date,mountain)==null, "skip spring DST gap");
     Check(repeated.Start(repeated.Date,mountain)==DateTimeOffset.Parse("2026-11-01T08:30Z"), "fall DST uses standard time");
+    Check(Schedule.SpanMinutes(new(23,50),new(0,20)) == 30 && monday.EndTime == new TimeOnly(0,20), "overnight end time");
+    Reject(()=>Schedule.SpanMinutes(new(9,0),new(9,0)), "identical times");
+    Reject(()=>Schedule.SpanMinutes(new(9,0),new(8,0)), "over 12 hours");
+    var crossing = skipped with { Time=new(1,30), Minutes=120 };
+    var slot = crossing.Occurrence(crossing.Date,mountain)!;
+    Check(slot.End - slot.Start == TimeSpan.FromHours(1), "finish at selected wall time through DST");
+    Check((crossing with {Minutes=60}).Occurrence(crossing.Date,mountain)==null, "skip invalid local end");
     Reject(()=>focus.Save(skipped with {Date=new(2025,12,31)}), "past one-time schedule");
     Reject(()=>Site.Normalize("https://user:pass@domain.test/"), "ignore URLs with credentials");
     Check(Site.Normalize("https://bücher.de/test")=="xn--bcher-kva.de", "international domain");

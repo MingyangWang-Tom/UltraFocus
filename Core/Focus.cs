@@ -57,7 +57,7 @@ public sealed class Focus(State state, TimeProvider clock)
         if (Data.Mode == Enforcement.Unconfigured) throw new InvalidOperationException("Set up app blocking first.");
         if (s.Days is < 0 or > 127 || s.Date.Year is < 1900 or > 9900 ||
             !Data.Profiles.Any(p => p.Id == s.ProfileId) ||
-            (s.Days == 0 && !(s.Start(s.Date, clock.LocalTimeZone) > Now)))
+            (s.Days == 0 && !(s.Occurrence(s.Date, clock.LocalTimeZone)?.Start > Now)))
             throw new ArgumentException("Choose a future date and valid local time.");
         if (Data.Schedules.Any(x => x.Id != s.Id && s.Conflicts(x)))
             throw new InvalidOperationException("This overlaps another scheduled session.");

@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.Json;
 
 namespace UltraFocus.Core;
@@ -26,6 +26,17 @@ public record Profile(Guid Id, string Name, int Minutes, List<AppRule> Apps, Lis
 // Weekdays use bit 0 for Sunday. Zero denotes a one-time event.
 public record Schedule(Guid Id, Guid ProfileId, DateOnly Date, TimeOnly Time, int Days, int Minutes)
 {
+    // Retain the saved wall-clock span so existing schedules need no migration.
+    [JsonIgnore] public TimeOnly EndTime => Time.AddMinutes(Minutes);
+
+    public static int SpanMinutes(TimeOnly start, TimeOnly end)
+    {
+        int minutes = (int)(end - start).TotalMinutes; // TimeOnly wraps at midnight.
+        if (minutes is < 1 or > 720)
+            throw new ArgumentException("Choose an end time 1 minute to 12 hours after the start.");
+        return minutes;
+    }
+
     public bool On(DateOnly date) => Days == 0 ? Date == date : (Days & (1 << (int)date.DayOfWeek)) != 0;
 
     public DateTimeOffset? Start(DateOnly date, TimeZoneInfo zone)
@@ -55,11 +66,19 @@ public record Schedule(Guid Id, Guid ProfileId, DateOnly Date, TimeOnly Time, in
         }
         return false;
     }
+
+    public Slot? Occurrence(DateOnly date, TimeZoneInfo zone)
+    {
+        if (Start(date, zone) is not { } start) return null;
+        var localEnd = date.ToDateTime(Time).AddMinutes(Minutes);
+        if (zone.IsInvalidTime(localEnd)) return null;
+        var end = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, zone));
+        return end > start ? new Slot(this, start, end) : null;
+    }
 }
 
-public record Slot(Schedule Rule, DateTimeOffset Start)
+public record Slot(Schedule Rule, DateTimeOffset Start, DateTimeOffset End)
 {
-    public DateTimeOffset End => Start.AddMinutes(Rule.Minutes);
     public string Key => $"{Rule.Id:N}-{Start.UtcTicks}";
 }
 
@@ -83,9 +102,8 @@ public class State
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
         return (from day in Enumerable.Range(-1, 9)
                 from s in Schedules
-                let start = s.Start(today.AddDays(day), zone)
-                where start.HasValue
-                let slot = new Slot(s, start.Value)
+                let slot = s.Occurrence(today.AddDays(day), zone)
+                where slot != null
                 where slot.End > now && !Occurrences.Contains(slot.Key)
                 orderby slot.Start
                 select slot);
