@@ -253,6 +253,26 @@ public partial class Shell : Window
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
                 Render(panel, name, 1100, 710);
+                if (name=="Settings")
+                {
+                    void CheckProtection(string label,bool installed,bool verified,Enforcement mode,params string[] expected)
+                    {
+                        shell.data.Mode=mode;
+                        shell.available=verified;
+                        var card=shell.AppProtection(installed);
+                        card.Measure(new Size(760,double.PositiveInfinity));
+                        Render(card,label,760,(int)Math.Ceiling(card.DesiredSize.Height));
+                        var actions=Descendants(card).OfType<Button>().Select(b=>b.Content as string);
+                        if(!actions.SequenceEqual(expected))
+                            throw new InvalidOperationException("Unexpected protection actions for "+label);
+                    }
+                    CheckProtection("FirstSetup",false,false,Enforcement.Unconfigured,"Use window blocking");
+                    CheckProtection("ServiceSetup",true,false,Enforcement.Unconfigured,"Use window blocking");
+                    CheckProtection("VerifiedSetup",true,true,Enforcement.WindowGuard,"Use launch prevention");
+                    CheckProtection("LaunchProtection",true,true,Enforcement.WindowsPolicy,"Use window blocking");
+                    shell.available=false;
+                    shell.data.Mode=Enforcement.WindowGuard;
+                }
                 if (name=="Complete")
                 {
                     if (!Descendants(panel).OfType<TextBlock>().Any(x=>x.Text=="1h 40m") ||

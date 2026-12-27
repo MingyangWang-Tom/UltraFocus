@@ -312,6 +312,27 @@ public partial class Shell
         return form;
     }
 
+    FrameworkElement AppProtection(bool serviceInstalled)
+    {
+        var window=Button("Use window blocking",()=>Send(new("configure",Mode:Enforcement.WindowGuard),()=>page="Focus"),
+            data.Mode==Enforcement.Unconfigured);
+        var launch=Button("Use launch prevention",()=>Send(new("configure",Mode:Enforcement.WindowsPolicy),()=>page="Focus"));
+        var heading=Pair(Label("App protection",18,"Ink",true),Pill(ModeName()));
+        var panel=Stack(heading,Space(Label("Window blocking",15,"Ink",true),top:15,bottom:4),
+            Label("Apps outside your allowlist can start. UltraFocus minimizes their windows and keeps your work open. Keep the tray app running.",14,"Muted"));
+        if(data.Mode!=Enforcement.WindowGuard) panel.Children.Add(Space(window,top:10));
+        panel.Children.Add(Space(new Border {Height=1,Background=B("Line")},top:16,bottom:14));
+        panel.Children.Add(Label("Launch prevention  ·  Experimental",15,"Ink",true,4));
+        string info=available ?
+            "During focus, Windows AppLocker blocks new launches outside your allowlist. The tray app minimizes windows already open." :
+            serviceInstalled ?
+            "The service is installed. Blocking new launches requires administrator verification of AppLocker on a test VM. See the README for setup and recovery." :
+            "Blocking apps before they open requires the separate Windows service and AppLocker verification. You can use window blocking with this installation.";
+        panel.Children.Add(Label(info,14,"Muted"));
+        if(available && data.Mode!=Enforcement.WindowsPolicy) panel.Children.Add(Space(launch,top:10));
+        return Card(panel);
+    }
+
     FrameworkElement Settings()
     {
         var darkBox = new CheckBox { Content="Dark appearance",IsChecked=dark };
@@ -324,11 +345,7 @@ public partial class Shell
         });
         var startup = new CheckBox {Content="Open in the tray when I sign in",IsChecked=!preview && StartupEnabled()};
         startup.Click += (_,_)=>Safe(()=>Startup(startup.IsChecked==true));
-        var policy = Button("Use launch prevention",()=> Send(new("configure",Mode:Enforcement.WindowsPolicy),()=>page="Focus"),available);
-        policy.IsEnabled=available;
-        var fallback = Button("Use window blocking",()=>Send(new("configure",Mode:Enforcement.WindowGuard),()=>page="Focus"),!available);
-        var details = available ? "Windows will block new launches. Already open apps will be minimized." :
-            "Launch prevention needs a compatible AppLocker setup and the installed service. It is unavailable here.";
+        var protection=AppProtection(!preview && File.Exists(Path.Combine(AppContext.BaseDirectory,"owner.sid")));
         var instructions = Label("Load the Extension folder in Chrome or Edge through Manage extensions → Developer mode → Load unpacked. Enable private browsing access separately. Only connected profiles are filtered.",14,"Muted");
         var open = Button("Open extension folder",()=>
         {
@@ -336,10 +353,7 @@ public partial class Shell
             var path=Directory.Exists(packaged)?packaged:Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\Extension"));
             System.Diagnostics.Process.Start(new ProcessStartInfo(path) {UseShellExecute=true});
         });
-        return Stack(Card(TimerPreferences()),Space(Card(Stack(Pair(Label("App protection",18,"Ink",true),Pill(ModeName())),
-            Space(Label(details,14,"Muted"),12,0,10),policy,
-            Space(Label("Window blocking lets apps launch, then minimizes their windows. Unsaved work stays open. An app may appear briefly.",14,"Muted"),17,0,10),
-            fallback)),top:15),Space(Card(Stack(Label("Browser connections",18,"Ink",true,10),
+        return Stack(protection,Space(Card(TimerPreferences()),top:15),Space(Card(Stack(Label("Browser connections",18,"Ink",true,10),
                 Row(Pill(connected.Contains("chrome")?"Chrome connected":"Chrome offline"),
                     Space(Pill(connected.Contains("edge")?"Edge connected":"Edge offline"),left:10)),
                 Space(instructions,12,0,14),open)),top:15),
