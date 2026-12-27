@@ -14,7 +14,7 @@ public partial class Shell
         chooser.SelectionChanged += (_,_) =>
         {
             if (chooser.SelectedItem is Profile next && next.Id != p.Id)
-            { draft = Json.Copy(next); selected=next.Id; minutes=next.Minutes; Draw(); }
+            { draft = Json.Copy(next); selected=next.Id; if (rhythm=="Single round") minutes=next.Minutes; Draw(); }
         };
         var newProfile = Button("+  New profile",()=>{draft=Profile.New();Draw();});
         var name = Input(p.Name,"Profile name");
@@ -66,7 +66,7 @@ public partial class Shell
         {
             if (!int.TryParse(duration.Text,out var mins)) throw new ArgumentException("Enter a duration in minutes.");
             Send(new("profile",Profile:p with {Name=name.Text, Minutes=mins}),
-                ()=>{draft=null;selected=p.Id;minutes=mins;page="Focus";});
+                ()=>{draft=null;selected=p.Id;if (rhythm=="Single round") minutes=mins;page="Focus";});
         },true);
         var remove = Button("Delete",()=>
         {
@@ -231,6 +231,8 @@ public partial class Shell
             Foreground=Brushes.Black,Background=Brushes.White};
         var time = Input(clockFormat.Format(edit?.Time ?? TimeOnly.FromDateTime(start)),"Start time",110);
         var end = Input(clockFormat.Format(edit?.EndTime ?? TimeOnly.FromDateTime(start.AddMinutes(data.Profiles[0].Minutes))),"End time",110);
+        var intention = Input(edit?.Intention ?? "","Scheduled intention");
+        intention.MaxLength = 120;
         var overview = new Border();
         var dates = Label("",18,"Ink",true);
         var summary = Label("",14,"Accent",true);
@@ -288,7 +290,7 @@ public partial class Shell
             int mins = Schedule.SpanMinutes(local, clockFormat.Parse(end.Text));
             if (mask == 0 && dateBox.SelectedDate == null) throw new ArgumentException("Choose a date.");
             Send(new("schedule",Schedule:new(edit?.Id ?? Guid.NewGuid(),((Profile)profileBox.SelectedItem).Id,
-                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins,plan.Rounds,plan.BreakMinutes)),
+                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins,plan.Rounds,plan.BreakMinutes,intention.Text)),
                 ()=>editingSchedule=null);
         },true);
         var buttons = Row();
@@ -298,6 +300,7 @@ public partial class Shell
         var form = Card(Stack(Space(edit==null ? (FrameworkElement)heading : Pair(heading,format),bottom:15),
                 Pair(Field("Profile",profileBox),Row(Space(Field("Date",dateBox),left:12),
                     Space(Field("Start",time),left:12),Space(Field("End",end),left:12))),
+                Field("What are you working on? (optional)",intention),
                 Space(fields,bottom:16),
                 Label("Repeat weekly  ·  Leave unchecked for a one-time session",13,"Muted",true),
                 weekDays,Space(Pair(summary,buttons),top:14)));

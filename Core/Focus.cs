@@ -53,6 +53,7 @@ public sealed class Focus(State state, TimeProvider clock)
     public void Save(Schedule s)
     {
         Idle();
+        s = s with { Intention=CleanIntention(s.Intention) };
         Duration(s.Minutes);
         new RoundPlan(s.Rounds,s.BreakMinutes).FocusSeconds(s.Minutes);
         if (Data.Mode == Enforcement.Unconfigured) throw new InvalidOperationException("Set up app blocking first.");
@@ -66,23 +67,30 @@ public sealed class Focus(State state, TimeProvider clock)
         Data.Schedules.Add(s);
     }
 
-    public void Start(Guid id, int minutes, int rounds = 1, int breakMinutes = 0)
+    static string? CleanIntention(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (text.Length>120) throw new ArgumentException("Keep your intention within 120 characters.");
+        return text.Trim();
+    }
+
+    public void Start(Guid id, int minutes, int rounds = 1, int breakMinutes = 0, string? intention = null)
     {
         Idle();
         int total = new RoundPlan(rounds,breakMinutes).TotalMinutes(minutes);
         var now = Now;
         if (Data.Upcoming(now, clock.LocalTimeZone).Any(s => s.Start < now.AddMinutes(total)))
             throw new InvalidOperationException("Your session would overlap a schedule. Choose a shorter duration.");
-        Begin(id, now, now.AddMinutes(total), null, rounds, breakMinutes);
+        Begin(id, now, now.AddMinutes(total), null, rounds, breakMinutes, CleanIntention(intention));
     }
 
-    void Begin(Guid id, DateTimeOffset start, DateTimeOffset end, string? key, int rounds, int breakMinutes)
+    void Begin(Guid id, DateTimeOffset start, DateTimeOffset end, string? key, int rounds, int breakMinutes, string? intention)
     {
         if (Data.Mode == Enforcement.Unconfigured) throw new InvalidOperationException("Set up app blocking in Settings first.");
         var profile = Data.Profiles.Single(p => p.Id == id);
         Data.Warning = null;
         Data.Active = new(Guid.NewGuid(), Json.Copy(profile), start, end,
-            passages[Random.Shared.Next(passages.Length)], [], key, rounds, breakMinutes);
+            passages[Random.Shared.Next(passages.Length)], [], key, rounds, breakMinutes, Intention:intention, Joined:Now);
         if (key != null) Data.Occurrences = Data.Occurrences.TakeLast(255).Append(key).ToList();
         requests.Clear();
     }
@@ -98,7 +106,7 @@ public sealed class Focus(State state, TimeProvider clock)
         if (Data.Active == null && Data.Mode != Enforcement.Unconfigured &&
             Data.Upcoming(Now, clock.LocalTimeZone).FirstOrDefault() is { } slot && slot.Start <= Now)
         {
-            Begin(slot.Rule.ProfileId, slot.Start, slot.End, slot.Key, slot.Rule.Rounds, slot.Rule.BreakMinutes);
+            Begin(slot.Rule.ProfileId, slot.Start, slot.End, slot.Key, slot.Rule.Rounds, slot.Rule.BreakMinutes, slot.Rule.Intention);
             changed = true;
         }
         // Catch up after sleep or a restart without applying intermediate restrictions.
@@ -125,7 +133,7 @@ public sealed class Focus(State state, TimeProvider clock)
     {
         var active = Data.Active!;
         Data.History = Data.History.TakeLast(99).Append(new History(active.Profile.Name, active.Start,
-            Now < active.End ? Now : active.End, result)).ToList();
+            Now < active.End ? Now : active.End, result, active.End, active.Rounds, active.BreakMinutes, active.Joined)).ToList();
         Data.Active = null;
         requests.Clear();
     }

@@ -93,7 +93,7 @@ public sealed class Server : IDisposable
                     focus.Idle();
                     state.Schedules.RemoveAll(s => s.Id == r.Id);
                     break;
-                case "start": focus.Start(r.Id, r.Minutes, r.Rounds, r.BreakMinutes); break;
+                case "start": focus.Start(r.Id, r.Minutes, r.Rounds, r.BreakMinutes, r.Intention); break;
                 case "end": focus.End(r.Id, r.Text!); break;
                 default: return new(Error: "Unknown request.");
             }

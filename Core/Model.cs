@@ -25,7 +25,7 @@ public record Profile(Guid Id, string Name, int Minutes, List<AppRule> Apps, Lis
 
 // Weekdays use bit 0 for Sunday. Zero denotes a one-time event.
 public record Schedule(Guid Id, Guid ProfileId, DateOnly Date, TimeOnly Time, int Days, int Minutes,
-    int Rounds = 1, int BreakMinutes = 0)
+    int Rounds = 1, int BreakMinutes = 0, string? Intention = null)
 {
     // Retain the saved wall-clock span so existing schedules need no migration.
     [JsonIgnore] public TimeOnly EndTime => Time.AddMinutes(Minutes);
@@ -87,11 +87,32 @@ public record Slot(Schedule Rule, DateTimeOffset Start, DateTimeOffset End)
 
 public record Session(Guid Id, Profile Profile, DateTimeOffset Start, DateTimeOffset End,
     string Passage, List<string> Passes, string? Occurrence, int Rounds = 1, int BreakMinutes = 0,
-    int PhaseIndex = 0, Guid? RoundId = null)
+    int PhaseIndex = 0, Guid? RoundId = null, string? Intention = null, DateTimeOffset? Joined = null)
 {
     [JsonIgnore] public Phase Phase => new RoundPlan(Rounds, BreakMinutes).At(Start, End, PhaseIndex);
 }
-public record History(string Profile, DateTimeOffset Start, DateTimeOffset End, string Outcome);
+public record History(string Profile, DateTimeOffset Start, DateTimeOffset End, string Outcome,
+    DateTimeOffset? PlannedEnd = null, int Rounds = 1, int BreakMinutes = 0, DateTimeOffset? Joined = null)
+{
+    public TimeSpan FocusBetween(DateTimeOffset from, DateTimeOffset until)
+    {
+        var since = Joined > from ? Joined.Value : from;
+        var stop = End < until ? End : until;
+        if (stop <= since || stop <= Start) return TimeSpan.Zero;
+        // Older history only recorded elapsed time, without any round boundaries.
+        if (PlannedEnd == null) return stop - (Start > since ? Start : since);
+        var plan = new RoundPlan(Rounds,BreakMinutes);
+        var total = TimeSpan.Zero;
+        for (int i = 0; i < Rounds; i++)
+        {
+            var phase = plan.At(Start,PlannedEnd.Value,i*2);
+            var left = phase.Start > since ? phase.Start : since;
+            var right = phase.End < stop ? phase.End : stop;
+            if (right > left) total += right - left;
+        }
+        return total;
+    }
+}
 public enum Enforcement { Unconfigured, WindowsPolicy, WindowGuard }
 
 public class State
@@ -109,9 +130,9 @@ public class State
     public IEnumerable<Slot> Upcoming(DateTimeOffset now, TimeZoneInfo zone)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
-        return (from day in Enumerable.Range(-1, 9)
-                from s in Schedules
-                let slot = s.Occurrence(today.AddDays(day), zone)
+        return (from s in Schedules
+                from date in s.Days == 0 ? new[]{s.Date} : Enumerable.Range(-1,9).Select(today.AddDays)
+                let slot = s.Occurrence(date, zone)
                 where slot != null
                 where slot.End > now && !Occurrences.Contains(slot.Key)
                 orderby slot.Start

@@ -99,6 +99,7 @@ public partial class Shell
     }
     void Draw()
     {
+        refreshSetup = null;
         if (data.Active != null && page != "End early") page = "Focus";
         if (page != "Profiles") draft = null;
         if (page != "Schedule") editingSchedule = null;
@@ -123,9 +124,18 @@ public partial class Shell
         side.Children.Add(Space(status,0,10,27,26));
         side.Children.Add(nav);
         var shell = new DockPanel();
-        shell.Children.Add(side);
+        if (data.Active==null) shell.Children.Add(side);
         var main = new DockPanel { Margin = new Thickness(30,28,30,20) };
-        var heading = Pair(Label(page,29,"Ink",true), data.Active == null
+        FrameworkElement title = Label(page=="Focus" ? Greeting() : page,29,"Ink",true);
+        if (page=="Focus" && data.Active is { } session)
+        {
+            var label=Label(session.Profile.Name,17,"Ink",true);
+            label.TextTrimming=TextTrimming.CharacterEllipsis;
+            label.TextWrapping=TextWrapping.NoWrap;
+            label.MaxWidth=360;
+            title=Row(Space(Icon("\uE916","Accent",21),right:10),label);
+        }
+        var heading = Pair(title, data.Active == null
             ? Pill(DateTime.Now.ToString("dddd, MMM d")) : TimerActions());
         banner = Label("",14,"Bad",true,14);
         var top = Stack(Space(heading,bottom:24), banner);

@@ -36,7 +36,7 @@ using (var store = new Store(db))
     Reject(() => focus.Start(profile.Id, 1), "consent required");
     state.Mode = Enforcement.WindowGuard;
     focus.Save(profile with { Sites = [new("https://EXAMPLE.org/path?q=123")] });
-    focus.Start(profile.Id, 5);
+    focus.Start(profile.Id, 5, intention:"  Write the outline  ");
     var session = state.Active!;
     Check(session.Profile.Sites.Single().Host == "example.org", "only store hostnames");
     Reject(() => focus.Save(profile), "freeze settings");
@@ -45,6 +45,7 @@ using (var store = new Store(db))
     clock.Advance(10);
     focus.Pass(session.Id, "docs.example.org", true);
     store.Save(state);
+    Check(store.Load().Active!.Intention=="Write the outline","intention survives restart");
     Check(store.Load().Active!.Passes.Single() == "docs.example.org", "recover active session and pass");
     focus.End(session.Id, session.Passage);
     Check(state.Active == null, "end early");
@@ -91,12 +92,13 @@ using (var store = new Store(db))
     var uneven = new RoundPlan(7,1);
     var finish = focus.Now.AddMinutes(60);
     Check(uneven.At(focus.Now,finish,12).End==finish, "uneven split preserves deadline");
-    var planned = new Schedule(Guid.NewGuid(),profile.Id,new(2026,1,6),new(9,0),0,115,4,5);
+    var planned = new Schedule(Guid.NewGuid(),profile.Id,new(2026,1,6),new(9,0),0,115,4,5,"Read two chapters");
     focus.Save(planned);
     clock.Advance((int)(DateTimeOffset.Parse("2026-01-06T08:50Z") - focus.Now).TotalSeconds);
     Reject(()=>focus.Start(profile.Id,5,2,1), "full manual block including breaks checked against schedules");
     clock.Advance(60*36);
     Check(focus.Tick() && state.Active!.Phase is { IsBreak:true, Round:1 } && state.Protection==null, "late start in a scheduled break");
+    Check(state.Active!.Intention==planned.Intention,"scheduled intention reaches timer");
     store.Save(state);
     var recovered = new Focus(store.Load(),clock);
     clock.Advance(60*65);
@@ -104,6 +106,11 @@ using (var store = new Store(db))
     Check(recovered.Data.Protection!.End == DateTimeOffset.Parse("2026-01-06T10:55Z"), "all rounds end at requested time");
     clock.Advance(60*24);
     Check(recovered.Tick() && recovered.Data.Active==null, "scheduled block finishes once");
+    var latest = recovered.Data.History.Last();
+    Check(latest.FocusBetween(latest.Start,latest.End)==TimeSpan.FromMinutes(75),"exclude missed time and breaks from daily progress");
+    Check(latest.FocusBetween(latest.End.AddMinutes(-12),latest.End)==TimeSpan.FromMinutes(12),"split daily progress at midnight");
+    var future = new State {Schedules=[planned with {Date=new(2026,2,1)}]};
+    Check(future.Upcoming(clock.GetUtcNow(),TimeZoneInfo.Utc).Count()==1,"show upcoming one-time sessions beyond this week");
     string legacy = Json.Write(monday).Replace(",\"rounds\":1,\"breakMinutes\":0","");
     Check(Json.Read<Schedule>(legacy).Rounds==1, "legacy schedules default to one round");
 }

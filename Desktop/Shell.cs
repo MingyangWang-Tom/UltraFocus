@@ -48,6 +48,7 @@ public partial class Shell : Window
             Close();
         });
         tray.ContextMenuStrip = menu;
+        LoadPresets();
         guard = new(Dispatcher);
         Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
         Closed += (_, _) => { timer.Stop(); mini?.Close(); guard.Dispose(); tray.Dispose(); show.Dispose(); };
@@ -118,6 +119,7 @@ public partial class Shell : Window
         guard?.Update(data.Protection, connected);
         if (previous?.Id != data.Active?.Id)
         {
+            revealRules=false;
             page = "Focus";
             redraw = true;
             if (data.Active != null) Notify(PhaseName(data.Active), data.Active.Profile.Name + " until " + clockFormat.Local(data.Active.Phase.End));
@@ -159,6 +161,7 @@ public partial class Shell : Window
         Directory.CreateDirectory("artifacts");
         var shell = new Shell(true);
         shell.rounds = 4;
+        shell.rhythm = "Pomodoro";
         shell.data.Mode = Enforcement.WindowGuard;
         shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
         shell.data.Profiles[0].Apps.Add(new("Code", @"C:\Apps\Code.exe"));
@@ -173,7 +176,7 @@ public partial class Shell : Window
                         DateOnly.FromDateTime(DateTime.Today),new(hour,0),days,minutes);
                     shell.data.Schedules = [Example(42,8,240),Example(10,13,90),Example(16,23,120)];
                 }
-                if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25,4,5);
+                if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25,4,5,"Finish my research paper");
                 if (name == "Break" && shell.data.Active is { } first)
                     shell.data.Active = first with { Start=first.Start.AddMinutes(-25), End=first.End.AddMinutes(-25), PhaseIndex=1 };
                 shell.page = name is "Active" or "Break" ? "Focus" : name;
@@ -181,6 +184,30 @@ public partial class Shell : Window
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
                 Render(panel, name, 1100, 710);
+                if (name=="Focus")
+                {
+                    ComboBox Presets() => Descendants((DockPanel)shell.Content).OfType<ComboBox>().Single(x=>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="Session preset");
+                    Presets().SelectedIndex=2;
+                    var setup = (DockPanel)shell.Content;
+                    setup.Background=shell.Background;
+                    Render(setup,"DeepWork",1100,710);
+                    if (shell.minutes!=50 || shell.rounds!=2 || shell.breakMinutes!=10)
+                        throw new InvalidOperationException("Deep work preset not applied.");
+                    Presets().SelectedIndex=3;
+                    setup=(DockPanel)shell.Content;
+                    setup.Background=shell.Background;
+                    Render(setup,"Custom",1100,710);
+                    var nameBox=Descendants(setup).OfType<TextBox>().Single(x=>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="New preset name");
+                    nameBox.Text="My rhythm";
+                    Descendants(setup).OfType<Button>().Single(x=>Equals(x.Content,"Save preset"))
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    if (shell.savedPresets.Single().Minutes!=50 || shell.rhythm!="My rhythm")
+                        throw new InvalidOperationException("Custom preset not saved.");
+                    shell.savedPresets.Clear();
+                    shell.rhythm="Pomodoro"; shell.minutes=25; shell.rounds=4; shell.breakMinutes=5;
+                }
                 if (name=="Schedule")
                 {
                     var format = Descendants(panel).OfType<ComboBox>().Single(x =>
