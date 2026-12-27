@@ -66,6 +66,28 @@ using (var store = new Store(db))
     Reject(()=>focus.Save(skipped with {Date=new(2025,12,31)}), "past one-time schedule");
     Reject(()=>Site.Normalize("https://user:pass@domain.test/"), "ignore URLs with credentials");
     Check(Site.Normalize("https://bücher.de/test")=="xn--bcher-kva.de", "international domain");
+    Check(new RoundPlan(4,5).TotalMinutes(25)==115, "no break after last round");
+    Reject(()=>new RoundPlan(2,0).TotalMinutes(25), "require breaks for repeats");
+    Reject(()=>new RoundPlan(99,10).TotalMinutes(20), "limit entire sequence");
+    Reject(()=>new RoundPlan(4,5).FocusSeconds(18), "reserve at least one minute for each focus round");
+    var uneven = new RoundPlan(7,1);
+    var finish = focus.Now.AddMinutes(60);
+    Check(uneven.At(focus.Now,finish,12).End==finish, "uneven split preserves deadline");
+    var planned = new Schedule(Guid.NewGuid(),profile.Id,new(2026,1,6),new(9,0),0,115,4,5);
+    focus.Save(planned);
+    clock.Advance((int)(DateTimeOffset.Parse("2026-01-06T08:50Z") - focus.Now).TotalSeconds);
+    Reject(()=>focus.Start(profile.Id,5,2,1), "full manual block including breaks checked against schedules");
+    clock.Advance(60*36);
+    Check(focus.Tick() && state.Active!.Phase is { IsBreak:true, Round:1 } && state.Protection==null, "late start in a scheduled break");
+    store.Save(state);
+    var recovered = new Focus(store.Load(),clock);
+    clock.Advance(60*65);
+    Check(recovered.Tick() && recovered.Data.Active!.Phase is { IsBreak:false, Round:4 }, "recover original round after sleep");
+    Check(recovered.Data.Protection!.End == DateTimeOffset.Parse("2026-01-06T10:55Z"), "all rounds end at requested time");
+    clock.Advance(60*24);
+    Check(recovered.Tick() && recovered.Data.Active==null, "scheduled block finishes once");
+    string legacy = Json.Write(monday).Replace(",\"rounds\":1,\"breakMinutes\":0","");
+    Check(Json.Read<Schedule>(legacy).Rounds==1, "legacy schedules default to one round");
 }
 File.Delete(db);
 
@@ -91,7 +113,7 @@ using (var stop = new CancellationTokenSource())
     await worker;
 }
 var policy = new SimulatedPolicy();
-using (var server = new Server(Pipe.User, directory, policy))
+using (var server = new Server(Pipe.User, directory, policy, clock))
 using (var stop = new CancellationTokenSource())
 {
     var worker = server.Run(stop.Token);
@@ -101,6 +123,23 @@ using (var stop = new CancellationTokenSource())
     Check(policy.Installed == session.Id, "apply simulated launch rules");
     await Pipe.Send(new("end",session.Id,Text:session.Passage));
     Check(policy.Installed == null, "release rules on early exit");
+    var block = (await Pipe.Send(new("start",profile.Id,2,Rounds:3,BreakMinutes:1))).Data!.Active!;
+    var first = (await Pipe.Send(new("web",Browser:"chrome"))).Web!;
+    Check(first.Id==policy.Installed && first.End==block.Start.AddMinutes(2), "browser receives first round deadline");
+    await Pipe.Send(new("ask",block.Id,Browser:"chrome",Text:"example.org"));
+    clock.Advance(10);
+    Check((await Pipe.Send(new("allow",block.Id,Browser:"chrome",Text:"example.org"))).Web!.Passes.Count==1, "pass in first round");
+    clock.Advance(110);
+    Check((await Pipe.Send(new("web",Browser:"chrome"))).Web!.Id==null && policy.Installed==null, "release browser and app policies on break");
+    Check((await Pipe.Send(new("end",block.Id,Text:""))).Error!=null, "typing challenge applies during breaks");
+    clock.Advance(60);
+    var second = (await Pipe.Send(new("web",Browser:"chrome"))).Web!;
+    Check(second.Id!=null && second.Id!=first.Id && second.Id==policy.Installed && second.Passes.Count==0, "reapply app and web rules without stale grants");
+    Check((await Pipe.Send(new("allow",block.Id,Browser:"chrome",Text:"example.org"))).Error!=null, "reject previous round approval");
+    clock.Advance(120);
+    await Pipe.Send(new("end",block.Id,Text:block.Passage));
+    clock.Advance(60);
+    Check((await Pipe.Send(new("status"))).Data!.Active==null && policy.Installed==null, "ending in break cancels remaining rounds");
     policy.Fail = true;
     var failed = await Pipe.Send(new("start",profile.Id,1));
     Check(failed.Data is { Active:null, Mode:Enforcement.Unconfigured, Warning:not null }, "refuse silent downgrade after launch policy failure");
@@ -115,7 +154,7 @@ class SimulatedPolicy : IPolicy
     public bool Available => true;
     public bool Fail;
     public Guid? Installed;
-    public void Reconcile(Session? active)
+    public void Reconcile(Protection? active)
     {
         if (active != null && Fail) throw new InvalidOperationException("Simulated failure");
         Installed = active?.Id;

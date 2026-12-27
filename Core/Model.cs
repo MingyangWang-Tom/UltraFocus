@@ -24,7 +24,8 @@ public record Profile(Guid Id, string Name, int Minutes, List<AppRule> Apps, Lis
 }
 
 // Weekdays use bit 0 for Sunday. Zero denotes a one-time event.
-public record Schedule(Guid Id, Guid ProfileId, DateOnly Date, TimeOnly Time, int Days, int Minutes)
+public record Schedule(Guid Id, Guid ProfileId, DateOnly Date, TimeOnly Time, int Days, int Minutes,
+    int Rounds = 1, int BreakMinutes = 0)
 {
     // Retain the saved wall-clock span so existing schedules need no migration.
     [JsonIgnore] public TimeOnly EndTime => Time.AddMinutes(Minutes);
@@ -73,7 +74,9 @@ public record Schedule(Guid Id, Guid ProfileId, DateOnly Date, TimeOnly Time, in
         var localEnd = date.ToDateTime(Time).AddMinutes(Minutes);
         if (zone.IsInvalidTime(localEnd)) return null;
         var end = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, zone));
-        return end > start ? new Slot(this, start, end) : null;
+        // A spring-forward gap can leave too little real time for the planned breaks.
+        if ((end - start).TotalMinutes < Rounds + (Rounds - 1) * BreakMinutes) return null;
+        return new Slot(this, start, end);
     }
 }
 
@@ -83,7 +86,11 @@ public record Slot(Schedule Rule, DateTimeOffset Start, DateTimeOffset End)
 }
 
 public record Session(Guid Id, Profile Profile, DateTimeOffset Start, DateTimeOffset End,
-    string Passage, List<string> Passes, string? Occurrence);
+    string Passage, List<string> Passes, string? Occurrence, int Rounds = 1, int BreakMinutes = 0,
+    int PhaseIndex = 0, Guid? RoundId = null)
+{
+    [JsonIgnore] public Phase Phase => new RoundPlan(Rounds, BreakMinutes).At(Start, End, PhaseIndex);
+}
 public record History(string Profile, DateTimeOffset Start, DateTimeOffset End, string Outcome);
 public enum Enforcement { Unconfigured, WindowsPolicy, WindowGuard }
 
@@ -92,6 +99,8 @@ public class State
     public List<Profile> Profiles { get; set; } = [Profile.New("Study"), Profile.New("Coding") with { Minutes = 50 }, Profile.New("Work")];
     public List<Schedule> Schedules { get; set; } = [];
     public Session? Active { get; set; }
+    [JsonIgnore] public Protection? Protection => Active is { Phase.IsBreak: false } s
+        ? new(s.RoundId ?? s.Id, s.Profile, s.Phase.End, s.Passes) : null;
     public List<History> History { get; set; } = [];
     public Enforcement Mode { get; set; }
     public List<string> Occurrences { get; set; } = [];

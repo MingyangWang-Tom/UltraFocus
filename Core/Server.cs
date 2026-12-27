@@ -7,7 +7,7 @@ namespace UltraFocus.Core;
 public interface IPolicy
 {
     bool Available { get; }
-    void Reconcile(Session? active);
+    void Reconcile(Protection? active);
 }
 
 public sealed class Server : IDisposable
@@ -15,16 +15,18 @@ public sealed class Server : IDisposable
     readonly string sid;
     readonly Store store;
     readonly IPolicy? policy;
+    readonly TimeProvider clock;
     Focus focus;
     readonly object gate = new();
     readonly Dictionary<string, (Guid? Applied, DateTimeOffset Seen)> connections = [];
-    public Server(string sid, string directory, IPolicy? policy = null)
+    public Server(string sid, string directory, IPolicy? policy = null, TimeProvider? provider = null)
     {
         this.sid = sid;
         this.policy = policy;
+        clock = provider ?? TimeProvider.System;
         Directory.CreateDirectory(directory);
         store = new Store(Path.Combine(directory, "focus.db"));
-        focus = new(store.Load(), TimeProvider.System);
+        focus = new(store.Load(), clock);
         focus.Tick();
         Commit();
     }
@@ -34,7 +36,7 @@ public sealed class Server : IDisposable
         var state = focus.Data;
         try
         {
-            policy?.Reconcile(state.Mode == Enforcement.WindowsPolicy ? state.Active : null);
+            policy?.Reconcile(state.Mode == Enforcement.WindowsPolicy ? state.Protection : null);
             if (state.Mode == Enforcement.WindowsPolicy && policy == null)
                 throw new InvalidOperationException("The Windows service is required.");
         }
@@ -47,8 +49,8 @@ public sealed class Server : IDisposable
         try { store.Save(state); }
         catch
         {
-            focus = new(store.Load(), TimeProvider.System);
-            policy?.Reconcile(focus.Data.Mode == Enforcement.WindowsPolicy ? focus.Data.Active : null);
+            focus = new(store.Load(), clock);
+            policy?.Reconcile(focus.Data.Mode == Enforcement.WindowsPolicy ? focus.Data.Protection : null);
             throw;
         }
     }
@@ -64,7 +66,7 @@ public sealed class Server : IDisposable
             {
                 if (r.Browser is not ("chrome" or "edge")) return new(Error: "Unknown browser.");
                 connections[r.Browser] = (r.Applied, focus.Now);
-                var active = state.Active;
+                var active = state.Protection;
                 int wait = 0;
                 if (r.Action != "web")
                 {
@@ -91,13 +93,13 @@ public sealed class Server : IDisposable
                     focus.Idle();
                     state.Schedules.RemoveAll(s => s.Id == r.Id);
                     break;
-                case "start": focus.Start(r.Id, r.Minutes); break;
+                case "start": focus.Start(r.Id, r.Minutes, r.Rounds, r.BreakMinutes); break;
                 case "end": focus.End(r.Id, r.Text!); break;
                 default: return new(Error: "Unknown request.");
             }
             if (r.Action != "status") Commit();
             var connected = connections.Where(x => x.Value.Seen > focus.Now.AddSeconds(-5) &&
-                x.Value.Applied == state.Active?.Id).Select(x => x.Key).ToArray();
+                x.Value.Applied == state.Protection?.Id).Select(x => x.Key).ToArray();
             return new(Json.Copy(state), Connected: connected, PolicyAvailable: policy?.Available == true);
         }
     }
@@ -139,9 +141,9 @@ public sealed class Server : IDisposable
                 lock (gate)
                 {
                     if (focus.Tick()) Commit();
-                    else if (policy != null && focus.Data.Mode == Enforcement.WindowsPolicy && focus.Data.Active != null)
+                    else if (policy != null && focus.Data.Mode == Enforcement.WindowsPolicy && focus.Data.Protection is { } active)
                     {
-                        try { policy.Reconcile(focus.Data.Active); }
+                        try { policy.Reconcile(active); }
                         catch { Commit(); }
                     }
                 }

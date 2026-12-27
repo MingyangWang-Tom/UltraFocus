@@ -11,7 +11,7 @@ sealed class Policy(string directory) : IPolicy
     public bool Available => File.Exists(marker) && File.Exists(script) &&
         File.ReadAllText(marker).Trim() == File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"owner.sid")).Trim();
 
-    public void Reconcile(Session? active)
+    public void Reconcile(Protection? active)
     {
         if (active == null)
         {

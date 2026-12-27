@@ -6,7 +6,7 @@ namespace UltraFocus.Core;
 
 public record Request(string Action, Guid Id = default, int Minutes = 0, Profile? Profile = null,
     Schedule? Schedule = null, string? Text = null, Enforcement Mode = default,
-    string? Browser = null, Guid? Applied = null, int Version = 1);
+    string? Browser = null, Guid? Applied = null, int Version = 1, int Rounds = 1, int BreakMinutes = 0);
 public record WebState(Guid? Id, DateTimeOffset? End, List<Site> Sites, List<string> Passes, int Wait = 0);
 public record Reply(State? Data = null, string? Error = null, WebState? Web = null,
     string[]? Connected = null, bool PolicyAvailable = false);

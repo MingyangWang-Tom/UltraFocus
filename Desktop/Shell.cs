@@ -81,7 +81,7 @@ public partial class Shell : Window
             if (busy) return;
             ready = false;
             connected = [];
-            guard?.Update(data.Active, []);
+            guard?.Update(data.Protection, []);
             if (Content is not DockPanel)
                 Content = Center(Label("Waiting for the UltraFocus service. Check the installation or restart the service.",16));
             else Notice("Reconnecting to UltraFocus…");
@@ -114,7 +114,7 @@ public partial class Shell : Window
         available = result.PolicyAvailable;
         connected = result.Connected ?? [];
         ready = true;
-        guard?.Update(data.Active, connected);
+        guard?.Update(data.Protection, connected);
         if (previous?.Id != data.Active?.Id)
         {
             page = "Focus";

@@ -54,6 +54,7 @@ public sealed class Focus(State state, TimeProvider clock)
     {
         Idle();
         Duration(s.Minutes);
+        new RoundPlan(s.Rounds,s.BreakMinutes).FocusSeconds(s.Minutes);
         if (Data.Mode == Enforcement.Unconfigured) throw new InvalidOperationException("Set up app blocking first.");
         if (s.Days is < 0 or > 127 || s.Date.Year is < 1900 or > 9900 ||
             !Data.Profiles.Any(p => p.Id == s.ProfileId) ||
@@ -65,23 +66,23 @@ public sealed class Focus(State state, TimeProvider clock)
         Data.Schedules.Add(s);
     }
 
-    public void Start(Guid id, int minutes)
+    public void Start(Guid id, int minutes, int rounds = 1, int breakMinutes = 0)
     {
         Idle();
-        Duration(minutes);
+        int total = new RoundPlan(rounds,breakMinutes).TotalMinutes(minutes);
         var now = Now;
-        if (Data.Upcoming(now, clock.LocalTimeZone).Any(s => s.Start < now.AddMinutes(minutes)))
+        if (Data.Upcoming(now, clock.LocalTimeZone).Any(s => s.Start < now.AddMinutes(total)))
             throw new InvalidOperationException("Your session would overlap a schedule. Choose a shorter duration.");
-        Begin(id, now, now.AddMinutes(minutes), null);
+        Begin(id, now, now.AddMinutes(total), null, rounds, breakMinutes);
     }
 
-    void Begin(Guid id, DateTimeOffset start, DateTimeOffset end, string? key)
+    void Begin(Guid id, DateTimeOffset start, DateTimeOffset end, string? key, int rounds, int breakMinutes)
     {
         if (Data.Mode == Enforcement.Unconfigured) throw new InvalidOperationException("Set up app blocking in Settings first.");
         var profile = Data.Profiles.Single(p => p.Id == id);
         Data.Warning = null;
         Data.Active = new(Guid.NewGuid(), Json.Copy(profile), start, end,
-            passages[Random.Shared.Next(passages.Length)], [], key);
+            passages[Random.Shared.Next(passages.Length)], [], key, rounds, breakMinutes);
         if (key != null) Data.Occurrences = Data.Occurrences.TakeLast(255).Append(key).ToList();
         requests.Clear();
     }
@@ -97,7 +98,17 @@ public sealed class Focus(State state, TimeProvider clock)
         if (Data.Active == null && Data.Mode != Enforcement.Unconfigured &&
             Data.Upcoming(Now, clock.LocalTimeZone).FirstOrDefault() is { } slot && slot.Start <= Now)
         {
-            Begin(slot.Rule.ProfileId, slot.Start, slot.End, slot.Key);
+            Begin(slot.Rule.ProfileId, slot.Start, slot.End, slot.Key, slot.Rule.Rounds, slot.Rule.BreakMinutes);
+            changed = true;
+        }
+        // Catch up after sleep or a restart without applying intermediate restrictions.
+        if (Data.Active is { } current && current.Phase.End <= Now)
+        {
+            var now = Now;
+            while (current.PhaseIndex < 2 * current.Rounds - 2 && current.Phase.End <= now)
+                current = current with { PhaseIndex = current.PhaseIndex + 1 };
+            Data.Active = current with { RoundId = Guid.NewGuid(), Passes = [] };
+            requests.Clear();
             changed = true;
         }
         return changed;
@@ -121,7 +132,7 @@ public sealed class Focus(State state, TimeProvider clock)
 
     public int Pass(Guid id, string host, bool confirm)
     {
-        if (Data.Active is not { } active || active.Id != id || Now >= active.End)
+        if (Data.Protection is not { } active || active.Id != id || Now >= active.End)
             throw new InvalidOperationException("Session has changed.");
         host = Site.Normalize(host);
         if (active.Passes.Contains(host)) return 0;

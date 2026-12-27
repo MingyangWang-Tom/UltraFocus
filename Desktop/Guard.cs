@@ -27,7 +27,7 @@ internal sealed class Guard : IDisposable
     static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
     readonly EventProc callback;
     readonly nint hook;
-    Session? active;
+    Protection? active;
     string[] connected = [];
 
     public Guard(Dispatcher dispatcher)
@@ -56,7 +56,7 @@ internal sealed class Guard : IDisposable
         finally { CloseHandle(process); }
     }
 
-    public void Update(Session? session, string[] browsers)
+    public void Update(Protection? session, string[] browsers)
     {
         active = session;
         connected = browsers;
