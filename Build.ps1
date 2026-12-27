@@ -29,6 +29,8 @@ foreach ($project in 'Desktop','Engine','Bridge') {
 }
 Copy-Item -LiteralPath 'Extension' -Destination $destination -Recurse
 Copy-Item -Path 'Setup\*','LICENSE','README.md' -Destination $destination
+New-Item -ItemType Directory -Path "$destination\Installer" | Out-Null
+Copy-Item -LiteralPath 'Installer\README.md' -Destination "$destination\Installer"
 Invoke-DotnetChecked "$destination\UltraFocus.dll" --render
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$destination\Install.ps1" -CheckOnly
 if ($LASTEXITCODE) { throw 'Installer validation failed.' }

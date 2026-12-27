@@ -4,14 +4,24 @@ A local Windows 11 focus timer with named allowlists, scheduled sessions, a typi
 
 ## Getting started
 
-1. Install the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Extract the Windows ZIP to a folder.
-2. Run **Install.cmd** as your normal Windows user. This unsigned development build installs in `%LOCALAPPDATA%\Programs\UltraFocus`, adds a Start menu shortcut, enables startup in the tray and registers the browser bridge for your account.
+1. For a standard Windows 11 x64 installation, run **UltraFocus-Setup-1.0.0.exe** as your normal user. Setup includes .NET. Trusted versions will appear in [GitHub Releases](https://github.com/MingyangWang-Tom/UltraFocus/releases). Files ending in **-test.exe** are local development builds with a temporary, untrusted certificate.
+2. Choose whether to create a desktop shortcut and start in the tray at sign-in. Setup installs in `%LOCALAPPDATA%\Programs\UltraFocus`, adds a Start menu shortcut and registers the browser bridge. Launch UltraFocus from the final page or from Start.
 3. Open **Settings → App protection** and choose **Use window blocking**. Keep UltraFocus running in the tray. Apps outside your allowlist can open briefly before UltraFocus minimizes them. See [which app protection to use](#which-app-protection-should-i-use) for details.
 4. For each Chrome or Edge profile, visit `chrome://extensions` or `edge://extensions`. Enable Developer mode, click **Load unpacked** and select the installed **Extension** folder shown in Settings. Confirm the connection in Settings. Grant private browsing access separately if needed.
 5. In **Profiles**, choose an activity and add allowed apps, including Chrome or Edge if needed. Add website domains. Checking **Include subdomains** also permits hosts beneath that domain. Save the profile.
 6. Try one minute first. Use **Schedule** to add one-time sessions or repeat on selected weekdays. The app follows the local timezone. Sleep counts toward a session. Relaunching during a scheduled slot starts the remaining time. Fully missed slots are skipped. Local times skipped by daylight saving are omitted and repeated times use standard time.
 
 Closing the app sends it to the tray. Double-click the tray icon to reopen it. While focusing, **End early** requires typing the displayed passage. Pressing **Continue focusing** returns to the timer. Quit from the tray between sessions. Keep sign-in startup enabled for automatic window guarding. With per-user setup, quitting stops the scheduler until the next launch.
+
+### Updates and upgrades
+
+Finish your focus session and choose **Quit** from the tray before manually running a new installer. Setup can upgrade a regular ZIP installation in place. Close Chrome and Edge during the first upgrade so the old browser bridge can be replaced. Keep the same Windows account. Setup leaves your profiles, schedules, history and preferences in `%LOCALAPPDATA%\UltraFocus`.
+
+The standard installer enables a daily check for stable [GitHub Releases](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) between sessions. Change this under **Settings → Updates**, or select **Check for updates**. GitHub receives a request with the app version and your IP address. The request contains no profiles or browsing data.
+
+When an update is available, select its badge to see the release or install it. **Install update** downloads the installer and checks its version, SHA-256 digest, trusted signature, timestamp and signing certificate against the running app. UltraFocus opens the setup wizard only when idle with no schedule due in the next five minutes. If a session starts during the download, try again after it ends. For a new signing certificate or your first trusted upgrade from a test build, install manually from the project's release page.
+
+**Developer ZIP and service installations** use the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and manual updates. Extract the ZIP and run **Install.cmd** for a per-user developer install. For the separate experimental service, follow the [advanced instructions](#which-app-protection-should-i-use). The standard installer never installs a service or changes AppLocker policies.
 
 ### Profiles
 
@@ -150,9 +160,13 @@ Confirm the affected account can open apps again. The service remains stopped. I
 
 ## Uninstall
 
-End the session, choose **Quit** from the tray and remove the extension from each browser. Run **only the command for your installation** from outside the install folder. UltraFocus keeps your local profile data.
+End the session, choose **Quit** from the tray and remove the extension from each browser. Close Chrome and Edge. UltraFocus keeps your local profile data.
 
-**Regular installation** — open Windows PowerShell as your normal user.
+**Standard installer** — open **Windows Settings → Apps → Installed apps → UltraFocus → Uninstall**. No PowerShell is required.
+
+For a ZIP installation, run only the command for your installation from outside the install folder.
+
+**Per-user ZIP installation** — open Windows PowerShell as your normal user.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\UltraFocus\Uninstall.ps1"
@@ -165,6 +179,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\Ultra
 ```
 
 ## Development
+
+See the [installer build and signing guide](Installer/README.md) for the self-contained setup executable, isolated smoke test and trusted release process.
 
 Use Windows x64, .NET 10 SDK, Windows PowerShell 5.1 and Node.js 22 or newer. From the repo root run the following.
 

@@ -11,6 +11,8 @@ VersionInfoDescription=UltraFocus Setup
 SetupIconFile=..\Desktop\UltraFocus.ico
 UninstallDisplayIcon={app}\UltraFocus.exe
 WizardStyle=modern dynamic
+WizardImageFile=Welcome.png
+WizardSmallImageFile=..\Extension\icon-128.png
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -67,28 +69,51 @@ Root: HKCU; Subkey: "{#RunKey}"; ValueName: "UltraFocus"; Flags: deletevalue; Ta
 Root: HKCU; Subkey: "Software\Google\Chrome\{#HostKey}"; ValueType: string; ValueData: "{app}\bridge.json"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Edge\{#HostKey}"; ValueType: string; ValueData: "{app}\bridge.json"; Flags: uninsdeletekey
 
-[InstallDelete]
-Type: files; Name: "{userdesktop}\UltraFocus.lnk"; Tasks: not desktop
-; Only superseded files from the previous per-user ZIP installation.
-Type: files; Name: "{app}\Install.ps1"
-Type: files; Name: "{app}\Uninstall.ps1"
-Type: files; Name: "{app}\Policy.ps1"
-Type: files; Name: "{app}\UltraFocus.Engine.exe"
-Type: files; Name: "{app}\UltraFocus.Engine.dll"
-Type: files; Name: "{app}\UltraFocus.Engine.deps.json"
-Type: files; Name: "{app}\UltraFocus.Engine.runtimeconfig.json"
-Type: files; Name: "{app}\UltraFocus.Bridge.exe"
-Type: files; Name: "{app}\UltraFocus.Bridge.dll"
-Type: files; Name: "{app}\UltraFocus.Bridge.deps.json"
-Type: files; Name: "{app}\UltraFocus.Bridge.runtimeconfig.json"
-
 [Run]
 Filename: "{app}\UltraFocus.exe"; WorkingDir: "{app}"; Description: "Launch UltraFocus"; Flags: postinstall nowait skipifsilent
+#endif
 
 [Code]
+function LegacyInstall: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\Uninstall.ps1')) and
+    FileExists(ExpandConstant('{app}\UltraFocus.Bridge.exe'));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then exit;
+  // Keep the old uninstall path intact until the new payload has installed.
+  if LegacyInstall then begin
+    DeleteFile(ExpandConstant('{app}\Install.ps1'));
+    DeleteFile(ExpandConstant('{app}\Policy.ps1'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Engine.exe'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Engine.dll'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Engine.deps.json'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Engine.runtimeconfig.json'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Bridge.exe'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Bridge.dll'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Bridge.deps.json'));
+    DeleteFile(ExpandConstant('{app}\UltraFocus.Bridge.runtimeconfig.json'));
+    DeleteFile(ExpandConstant('{app}\Uninstall.ps1'));
+  end;
+#ifndef SmokeRoot
+  if not WizardIsTaskSelected('desktop') and (GetPreviousData('CreatedDesktop', '0') = '1') then
+    DeleteFile(ExpandConstant('{userdesktop}\UltraFocus.lnk'));
+#endif
+end;
+
+#ifndef SmokeRoot
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  if WizardIsTaskSelected('desktop') then SetPreviousData(PreviousDataKey, 'CreatedDesktop', '1')
+  else SetPreviousData(PreviousDataKey, 'CreatedDesktop', '0');
+end;
+
 function InitializeSetup: Boolean;
 var
   Attempt: Integer;
+  InstalledVersion, SetupVersion: Int64;
 begin
   Result := False;
   if IsAdmin then begin
@@ -100,6 +125,12 @@ begin
     SuppressibleMsgBox('The UltraFocus service installation requires manual updates. Remove it before switching to the standard version. Profiles are stored separately.', mbError, MB_OK, IDOK);
     exit;
   end;
+  if not StrToVersion('{#Version}.0', SetupVersion) then exit;
+  if GetPackedVersion(ExpandConstant('{localappdata}\Programs\UltraFocus\UltraFocus.exe'), InstalledVersion) then
+    if ComparePackedVersion(InstalledVersion, SetupVersion) > 0 then begin
+      SuppressibleMsgBox('A newer version of UltraFocus is already installed.', mbError, MB_OK, IDOK);
+      exit;
+    end;
   // The running app hands off to setup and releases its mutex on shutdown.
   for Attempt := 1 to 50 do begin
     if not CheckForMutexes('Local\UltraFocus.Tray') then break;
@@ -110,7 +141,7 @@ end;
 
 procedure InitializeWizard;
 begin
-  if FileExists(ExpandConstant('{app}\UltraFocus.exe')) then begin
+  if FileExists(ExpandConstant('{localappdata}\Programs\UltraFocus\UltraFocus.exe')) then begin
     if not RegValueExists(HKCU, '{#RunKey}', 'UltraFocus') then WizardSelectTasks('!startup');
     if FileExists(ExpandConstant('{userdesktop}\UltraFocus.lnk')) then WizardSelectTasks('desktop');
   end;

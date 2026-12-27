@@ -189,6 +189,9 @@ public partial class Shell : Window
     {
         Directory.CreateDirectory("artifacts");
         var shell = new Shell(true);
+        if (TestBuild && Task.Run(()=>TrustedUpdate(Environment.ProcessPath!,Environment.ProcessPath!,CancellationToken.None))
+            .GetAwaiter().GetResult())
+            throw new InvalidOperationException("An untrusted test signature was accepted for in-app installation.");
         using var trayIcon=TrayIcon();
         if (trayIcon.Handle==IntPtr.Zero || !new IconBitmapDecoder(AppIconUri,BitmapCreateOptions.None,
                 BitmapCacheOption.OnLoad).Frames.Select(f=>f.PixelWidth).Order().SequenceEqual([16,20,24,28,32,40,48,64,96,128,256]))

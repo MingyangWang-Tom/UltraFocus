@@ -55,6 +55,8 @@ Invoke-Checked dotnet (@('publish','Desktop','-o',$payload)+$common)
 Invoke-Checked dotnet (@('publish','Bridge','-o',$bridge,'-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true')+$common)
 Copy-Item -LiteralPath Extension -Destination $payload -Recurse
 Copy-Item -LiteralPath README.md,LICENSE -Destination $payload
+New-Item -ItemType Directory -Path "$payload\Installer" | Out-Null
+Copy-Item -LiteralPath "$PSScriptRoot\README.md" -Destination "$payload\Installer"
 @{
     name='app.ultrafocus.bridge'; description='UltraFocus browser connection'; type='stdio'
     path="UltraFocus.Bridge-$version.exe"
