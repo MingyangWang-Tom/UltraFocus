@@ -13,9 +13,18 @@ A local Windows 11 focus timer with named allowlists, scheduled sessions, a typi
 
 Closing the app sends it to the tray. Double-click the tray icon to reopen it. While focusing, **End early** requires typing the displayed passage. Pressing **Continue focusing** returns to the timer. Quit from the tray between sessions. Keep sign-in startup enabled for automatic window guarding. With per-user setup, quitting stops the scheduler until the next launch.
 
+### Timer, rounds and breaks
+
+In **Settings → When focus starts**, choose **Minimize to taskbar** (default) or **Show a small timer**. Both manual and scheduled sessions minimize the main window. The optional always-on-top timer can be dragged by its left side. Click **Open** or restore UltraFocus from the taskbar to return to the main view.
+
+- **Focus** uses the selected duration for each round. Choose the total number of rounds and the break length. Four 25-minute rounds with three 5-minute breaks take 115 minutes.
+- **Schedule** uses local start and end times in 24-hour format. The end time includes all breaks. For example, 09:00–10:55 fits those same four rounds. The preview divides the available focus time evenly, spreading leftover seconds across rounds. An earlier end time means the following day. The full block can span up to 12 hours.
+- **Breaks** temporarily release app and website restrictions. The next round starts automatically with fresh permissions. There is no final break. The early-exit challenge cancels the entire remaining block, including during breaks.
+- Existing schedules continue as single rounds. Sleep and restarts keep the original deadline. An occurrence is skipped if a daylight-saving gap removes the start or end time or leaves less than one minute per focus round.
+
 ### Website behavior and privacy
 
-The extension filters top-level HTTP(S) navigation, including existing tabs. A blocked visit offers a ten-second pause before the user may allow that exact host for the rest of the session. The extension uses broad website permissions to intercept navigation and shield previously open pages. Most tabs keep their state, but some restricted pages may need to be redirected. The redirect page can include the requested URL in its local fragment. Only hosts are sent to UltraFocus for exceptions.
+The extension filters top-level HTTP(S) navigation, including existing tabs. A blocked visit offers a ten-second pause before the user may allow that exact host for the rest of the focus round. The extension uses broad website permissions to intercept navigation and shield previously open pages. Most tabs keep their state, but some restricted pages may need to be redirected. The redirect page can include the requested URL in its local fragment. Only hosts are sent to UltraFocus for exceptions.
 
 A browser with no acknowledged connection is minimized during focus. A connection is tracked per browser family. An unconnected profile, guest window, private window or embedded web view can escape filtering. Use the extension everywhere you browse, and keep unsupported browsers off the allowlist. Internal browser pages, DNS, other network traffic and embedded frames are outside coverage.
 

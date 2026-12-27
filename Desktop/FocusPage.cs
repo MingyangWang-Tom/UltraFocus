@@ -19,6 +19,7 @@ public partial class Shell
     {
         var p = Current();
         var active = data.Active;
+        bool resting = active?.Phase.IsBreak == true;
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new() { Width = new GridLength(1.25, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -30,17 +31,30 @@ public partial class Shell
         digits = Label("",62,"Ink",true);
         digits.FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI");
         clockNote = Label("",14,"Muted");
-        var inside = Stack(Center(Space(Icon(active == null ? "\uE916" : "\uE72E", "Accent",23),bottom:4)),
+        var inside = Stack(Center(Space(Icon(resting ? "\uE785" : active == null ? "\uE916" : "\uE72E",
+            resting ? "Good" : "Accent",23),bottom:4)),
             Center(digits), Center(Space(clockNote,top:4)));
         inside.VerticalAlignment = VerticalAlignment.Center;
         clock.Children.Add(inside);
-        var timerPanel = Stack(Center(Pill(active == null ? "Ready to focus" : p.Name)),
+        var timerPanel = Stack(Center(Pill(active == null ? "Ready to focus" : PhaseName(active))),
             Center(Space(clock,26,0,26)));
+        var summary = Label("",13,"Accent",true);
+        void PreviewBlock()
+        {
+            var plan = new RoundPlan(rounds,rounds>1 ? breakMinutes : 0);
+            try
+            {
+                int total = plan.TotalMinutes(minutes);
+                summary.Text = rounds==1 ? "One focus period" : $"{rounds} × {minutes} min focus  ·  {total} min total";
+                summary.Foreground = B("Accent");
+            }
+            catch (ArgumentException ex) { summary.Text=ex.Message; summary.Foreground=B("Bad"); }
+        }
         if (active == null)
         {
             var custom = Input(minutes.ToString(),"Custom duration in minutes",60);
             custom.TextAlignment = TextAlignment.Center;
-            custom.TextChanged += (_,_) => { int.TryParse(custom.Text, out minutes); UpdateClock(); };
+            custom.TextChanged += (_,_) => { int.TryParse(custom.Text, out minutes); PreviewBlock(); UpdateClock(); };
             var presets = Row();
             foreach (int n in new[]{ 15,25,50 })
             {
@@ -54,7 +68,7 @@ public partial class Shell
             var start = Button(data.Mode == Enforcement.Unconfigured ? "Set up protection" : "Start focus", () =>
             {
                 if (data.Mode == Enforcement.Unconfigured) { page="Settings"; Draw(); }
-                else Send(new("start", p.Id, minutes));
+                else Send(new("start", p.Id, minutes, Rounds:rounds, BreakMinutes:rounds>1?breakMinutes:0));
             }, true);
             start.Height = 52;
             start.FontSize = 16;
@@ -62,13 +76,16 @@ public partial class Shell
         }
         else
         {
-            timerPanel.Children.Add(Center(Label("Your allowlist is locked for this session.",14,"Muted")));
+            timerPanel.Children.Add(Center(Label(resting ? "Apps and websites are available during this break."
+                : "Your allowlist is locked for this session.",14,"Muted")));
+            if (active.Rounds > 1)
+                timerPanel.Children.Add(Center(Space(Label($"Session ends at {active.End.ToLocalTime():t}",14,"Accent",true),top:10)));
             timerPanel.Children.Add(Space(Button("End early", () => { page="End early"; Draw(); }),26,12,10,12));
         }
         grid.Children.Add(Card(timerPanel,24));
         var right = Stack();
         var items = Stack(Pair(Label("Session profile",18,"Ink",true), active == null ?
-            Button("Edit", () => { page="Profiles"; Draw(); }) : Pill("Locked")));
+            Button("Edit", () => { page="Profiles"; Draw(); }) : Pill(resting ? "On break" : "Locked")));
         if (active == null)
         {
             var choose = Combo(data.Profiles, "Name","Session profile",data.Profiles.FindIndex(x => x.Id == p.Id));
@@ -78,6 +95,14 @@ public partial class Shell
                 { selected=next.Id; minutes=next.Minutes; Draw(); }
             };
             items.Children.Add(Space(choose,14));
+            items.Children.Add(Space(RoundFields(rounds,breakMinutes,(n,gap) =>
+            {
+                rounds=n; breakMinutes=gap;
+                PreviewBlock();
+                UpdateClock();
+            }),top:17));
+            items.Children.Add(Space(summary,top:10));
+            PreviewBlock();
         }
         else items.Children.Add(Space(Label(p.Name,20,"Accent",true),top:14));
         void List(string title, string icon, IEnumerable<string> names)
@@ -87,8 +112,8 @@ public partial class Shell
                 Label(entries.Count.ToString(),14,"Muted",true)),22,0,8));
             items.Children.Add(Label(entries.Count == 0 ? "None selected" : string.Join("   ·   ", entries),14,"Muted"));
         }
-        List("Allowed apps", "\uECAA", p.Apps.Select(a=>a.Name));
-        List("Allowed websites", "\uE774", p.Sites.Select(s => (s.Subdomains ? "*." : "") + s.Host));
+        List(resting ? "Apps for next round" : "Allowed apps", "\uECAA", p.Apps.Select(a=>a.Name));
+        List(resting ? "Sites for next round" : "Allowed websites", "\uE774", p.Sites.Select(s => (s.Subdomains ? "*." : "") + s.Host));
         if (active?.Passes.Count > 0) List("Temporary access","\uE8AB",active.Passes);
         browserNote = Label("",13,"Bad");
         items.Children.Add(Space(browserNote,top:10));
@@ -114,13 +139,16 @@ public partial class Shell
             Remaining(active);
         digits.FontSize = left.TotalHours >= 1 ? 48 : 62;
         digits.Text = Countdown(left);
-        var fraction = active == null ? 1 : Math.Clamp(left.TotalSeconds/(active.End-active.Start).TotalSeconds,0,1);
+        var phase = active?.Phase;
+        var fraction = phase == null ? 1 : Math.Clamp(left.TotalSeconds/(phase.End-phase.Start).TotalSeconds,0,1);
+        ring.Stroke=B(phase?.IsBreak==true ? "Good" : "Primary");
         ring.StrokeDashArray = new DoubleCollection { Math.Max(.001,89.22 * fraction), 100 };
-        clockNote.Text = active == null ? "Focus time" : "Until " + active.End.ToLocalTime().ToString("t");
+        clockNote.Text = phase == null ? (rounds>1 ? "Per focus round" : "Focus time") :
+            (phase.IsBreak ? "Focus resumes at " : "Until ") + phase.End.ToLocalTime().ToString("t");
         var missing = (active?.Profile ?? data.Profiles.FirstOrDefault(x=>x.Id == selected) ?? data.Profiles[0]).Apps.Select(a=>System.IO.Path.GetFileName(a.Identity).ToLowerInvariant())
             .Where(x=>x=="chrome.exe" && !connected.Contains("chrome") || x=="msedge.exe" && !connected.Contains("edge"))
             .Select(x=>x=="chrome.exe" ? "Chrome" : "Edge").ToList();
-        browserNote!.Text = missing.Count == 0 ? "" : string.Join(" and ",missing) + " will stay minimized until the extension connects.";
+        browserNote!.Text = missing.Count == 0 ? "" : string.Join(" and ",missing) + " will stay minimized during focus until the extension connects.";
         browserNote.Visibility = missing.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 

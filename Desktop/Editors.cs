@@ -168,8 +168,9 @@ public partial class Shell
             string days = s.Days==0 ? s.Date.ToString("MMM d, yyyy") :
                 string.Join(", ",Enumerable.Range(0,7).Where(i=>(s.Days & 1<<i)!=0).Select(i=>((DayOfWeek)i).ToString()[..3]));
             string profile = data.Profiles.Single(x=>x.Id==s.ProfileId).Name;
+            var details = s.Rounds == 1 ? days : days + "   ·   " + Breakdown(new(s.Rounds,s.BreakMinutes),s.Minutes);
             items.Children.Add(Space(Pair(Stack(Label($"{profile}  ·  {TimeRange(s)}",15,"Ink",true),
-                Label(days,13,"Muted")),Button("Remove",()=>Send(new("deleteSchedule",s.Id)))),top:15));
+                Label(details,13,"Muted")),Button("Remove",()=>Send(new("deleteSchedule",s.Id)))),top:15));
         }
         var profileBox = Combo(data.Profiles,"Name","Scheduled profile");
         var now = DateTime.Now;
@@ -179,6 +180,12 @@ public partial class Shell
         var time = Input(start.ToString("HH':'mm"),"Start time",94);
         var end = Input(start.AddMinutes(data.Profiles[0].Minutes).ToString("HH':'mm"),"End time",94);
         var summary = Label("",14,"Accent",true);
+        var plan = new RoundPlan(1,0);
+        var fields = RoundFields(1,5,(count,gap)=>
+        {
+            plan = new(count,count>1 ? gap : 0);
+            PreviewSchedule();
+        });
         void PreviewSchedule()
         {
             try
@@ -186,7 +193,7 @@ public partial class Shell
                 var from = ParseTime(time.Text);
                 var to = ParseTime(end.Text);
                 int span = Schedule.SpanMinutes(from,to);
-                summary.Text = $"{span} min total" + (to < from ? " · Ends the following day" : "");
+                summary.Text = Breakdown(plan,span) + (to < from ? " · Ends the following day" : "");
                 summary.Foreground = B("Accent");
             }
             catch (ArgumentException ex) { summary.Text=ex.Message; summary.Foreground=B("Bad"); }
@@ -208,12 +215,13 @@ public partial class Shell
             int mins = Schedule.SpanMinutes(local, ParseTime(end.Text));
             if (mask == 0 && dateBox.SelectedDate == null) throw new ArgumentException("Choose a date.");
             Send(new("schedule",Schedule:new(Guid.NewGuid(),((Profile)profileBox.SelectedItem).Id,
-                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins)));
+                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins,plan.Rounds,plan.BreakMinutes)));
         },true);
         return Stack(Card(Stack(title,Space(calendar,top:15),items)),
             Space(Card(Stack(Label("Schedule a session",18,"Ink",true,15),
                 Pair(Field("Profile",profileBox),Row(Space(Field("Date",dateBox),left:12),
                     Space(Field("Start · 24h",time),left:12),Space(Field("End · 24h",end),left:12))),
+                Space(fields,bottom:16),
                 Label("Repeat weekly  ·  Leave unchecked for a one-time session",13,"Muted",true),
                 weekDays,Space(Pair(summary,create),top:14))),top:16));
     }

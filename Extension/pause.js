@@ -19,7 +19,7 @@ async function ask(action) {
   const mins = Math.ceil((Date.parse(result.end) - Date.now()) / 60000);
   context.textContent = result.host + " is outside your list. You have " + mins + " min left.";
   allow.disabled = result.wait > 0;
-  allow.textContent = "Allow for this session" + (result.wait ? " · " + result.wait + "s" : "");
+  allow.textContent = "Allow for this round" + (result.wait ? " · " + result.wait + "s" : "");
   timer = setTimeout(() => ask("ask"), result.wait ? 1000 : 3000);
 }
 allow.onclick = () => ask("allow");

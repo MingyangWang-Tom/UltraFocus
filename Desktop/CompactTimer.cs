@@ -29,7 +29,7 @@ public partial class Shell
         remaining.TotalHours >= 1 ? @"h\:mm\:ss" : @"mm\:ss");
 
     static TimeSpan Remaining(Session active) => TimeSpan.FromSeconds(
-        Math.Max(0, Math.Ceiling((active.End - DateTimeOffset.UtcNow).TotalSeconds)));
+        Math.Max(0, Math.Ceiling((active.Phase.End - DateTimeOffset.UtcNow).TotalSeconds)));
 
     Border TimerFace()
     {
@@ -54,7 +54,12 @@ public partial class Shell
         var active = data.Active;
         if (active == null) { Title = "UltraFocus"; return; }
         string time = Countdown(Remaining(active));
-        Title = $"{time} · Focus · UltraFocus";
+        Title = $"{time} · {PhaseName(active)} · UltraFocus";
+        if (miniLabel != null)
+        {
+            miniLabel.Text = PhaseName(active);
+            miniLabel.Foreground = B(active.Phase.IsBreak ? "Good" : "Accent");
+        }
         if (miniTime != null) miniTime.Text = time;
     }
 

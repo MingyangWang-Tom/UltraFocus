@@ -119,8 +119,14 @@ public partial class Shell : Window
         {
             page = "Focus";
             redraw = true;
-            if (data.Active != null) Notify("Focus started", data.Active.Profile.Name + " until " + data.Active.End.ToLocalTime().ToString("t"));
+            if (data.Active != null) Notify(PhaseName(data.Active), data.Active.Profile.Name + " until " + data.Active.Phase.End.ToLocalTime().ToString("t"));
             else Notify("Session finished", data.Warning ?? "Your apps and sites are available again.");
+        }
+        else if (data.Active is { } current && previous?.PhaseIndex != current.PhaseIndex)
+        {
+            redraw = true;
+            Notify(PhaseName(current), (current.Phase.IsBreak ? "Focus resumes at " : "Focus until ") +
+                current.Phase.End.ToLocalTime().ToString("t"));
         }
         else if (redraw && data.Warning != null) Notify("Protection needs attention", data.Warning);
         if (previous?.Passes.Count != data.Active?.Passes.Count || (changed && page == "Settings")) redraw = true;
@@ -151,25 +157,28 @@ public partial class Shell : Window
     {
         Directory.CreateDirectory("artifacts");
         var shell = new Shell(true);
+        shell.rounds = 4;
         shell.data.Mode = Enforcement.WindowGuard;
         shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
         shell.data.Profiles[0].Apps.Add(new("Code", @"C:\Apps\Code.exe"));
         foreach (bool dark in new[]{false,true})
         {
             shell.Theme(dark);
-            foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","End early"})
+            foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","Break","End early"})
             {
-                if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25);
-                shell.page = name == "Active" ? "Focus" : name;
+                if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25,4,5);
+                if (name == "Break" && shell.data.Active is { } first)
+                    shell.data.Active = first with { Start=first.Start.AddMinutes(-25), End=first.End.AddMinutes(-25), PhaseIndex=1 };
+                shell.page = name is "Active" or "Break" ? "Focus" : name;
                 shell.Draw();
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
                 Render(panel, name, 1100, 710);
-                if (name == "Active")
+                if (name is "Active" or "Break")
                 {
                     var face = shell.TimerFace();
                     shell.UpdateMini();
-                    Render(face, "Timer", 265, 85);
+                    Render(face, name=="Active" ? "Timer" : "BreakTimer", 265, 85);
                 }
             }
             shell.data.Active = null;
