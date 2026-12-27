@@ -1,0 +1,10 @@
+.tools/
+**/bin/
+**/obj/
+.vs/
+artifacts/
+*.user
+*.db*
+*.pfx
+*.pem
+TestResults/
