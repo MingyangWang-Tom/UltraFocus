@@ -49,6 +49,7 @@ public partial class Shell : Window
         });
         tray.ContextMenuStrip = menu;
         LoadPresets();
+        LoadTimerOptions();
         guard = new(Dispatcher);
         Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
         Closed += (_, _) => { timer.Stop(); mini?.Close(); guard.Dispose(); tray.Dispose(); show.Dispose(); };
@@ -176,9 +177,14 @@ public partial class Shell : Window
                         DateOnly.FromDateTime(DateTime.Today),new(hour,0),days,minutes);
                     shell.data.Schedules = [Example(42,8,240),Example(10,13,90),Example(16,23,120)];
                 }
-                if (name == "Active") new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25,4,5,"Finish my research paper");
+                if (name == "Active")
+                {
+                    new Focus(shell.data, TimeProvider.System).Start(shell.data.Profiles[0].Id,25,4,5,"Finish my research paper");
+                    var session = shell.data.Active!;
+                    shell.data.Active=session with { Start=session.Start.AddSeconds(-378), End=session.End.AddSeconds(-378) };
+                }
                 if (name == "Break" && shell.data.Active is { } first)
-                    shell.data.Active = first with { Start=first.Start.AddMinutes(-25), End=first.End.AddMinutes(-25), PhaseIndex=1 };
+                    shell.data.Active = first with { Start=first.Start.AddMinutes(-20), End=first.End.AddMinutes(-20), PhaseIndex=1 };
                 shell.page = name is "Active" or "Break" ? "Focus" : name;
                 shell.Draw();
                 var panel = (DockPanel)shell.Content;
@@ -253,9 +259,18 @@ public partial class Shell : Window
                         if (shell.compact != small || shell.data.Active != session)
                             throw new InvalidOperationException("Switching timer views must preserve the active session.");
                     }
-                    var face = shell.TimerFace();
-                    shell.UpdateMini();
-                    Render(face, name=="Active" ? "Timer" : "BreakTimer", 265, 85);
+                    foreach (var size in Enum.GetValues<TimerSize>())
+                    {
+                        shell.ChangeTimer(new(Size:size));
+                        var face = shell.TimerFace();
+                        shell.UpdateMini();
+                        face.Measure(new Size(TimerWidth(size),double.PositiveInfinity));
+                        var label = name=="Active" ? "Timer" : "BreakTimer";
+                        Render(face, size==TimerSize.Compact ? label : label+size, TimerWidth(size), (int)Math.Ceiling(face.DesiredSize.Height));
+                    }
+                    shell.ChangeTimer(new());
+                    if (TimerOffset(15,500,20)!=0 || TimerOffset(488,500,20)!=500 || TimerOffset(160,500,20)!=160)
+                        throw new InvalidOperationException("Timer snap boundary failed.");
                 }
             }
             shell.data.Active = null;
