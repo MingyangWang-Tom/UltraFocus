@@ -13,10 +13,7 @@ public partial class Shell
         var p=draft;
         bool existing=data.Profiles.Any(x=>x.Id==p.Id);
         var name=Input(p.Name,"Profile name");
-        var duration=Input(p.Minutes.ToString(),"Minutes per round",138);
         var appearance=StylePicker(p,(color,symbol)=>p=p with {Accent=color,Symbol=symbol});
-        var timing=RoundFields(p.Rounds,p.Rounds==1?5:p.BreakMinutes,(count,gap)=>
-            p=p with {Rounds=count,BreakMinutes=count==1?0:gap});
         var apps=Stack();
         var sites=Stack();
         var results=Stack();
@@ -100,9 +97,8 @@ public partial class Shell
         });
         var save=Button("Save profile",()=>
         {
-            if(!int.TryParse(duration.Text,out int mins)) throw new ArgumentException("Enter minutes per round.");
             if (!string.IsNullOrWhiteSpace(host.Text)) throw new ArgumentException("Click Add sites or clear the website field before saving.");
-            var updated=p with {Name=name.Text,Minutes=mins};
+            var updated=p with {Name=name.Text};
             Send(new("profile",Profile:updated),()=>{draft=null;UseProfile(updated);});
         },true);
         var remove=Button("Delete",()=>
@@ -115,8 +111,7 @@ public partial class Shell
         remove.IsEnabled=data.Profiles.Count>1;
         var actions=Pair(remove,Row(Space(Button("Cancel",()=>EditProfile(null)),right:8),save));
         return Stack(Card(Stack(Label(existing?"Edit profile":"New profile",19,"Ink",true,15),
-            Pair(Field("Name",name),Space(Field("Minutes per round",duration),left:14)),
-            appearance,timing)),
+            Field("Name",name),appearance)),
             Space(Card(Stack(Label("Allowed apps",17,"Ink",true,5),
                 Label("Search installed or running apps. Include Chrome or Edge to browse with the extension.",13,"Muted",false,10),
                 Pair(search,Space(browse,left:8)),results,apps)),top:13),

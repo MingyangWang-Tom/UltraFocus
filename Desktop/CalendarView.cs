@@ -26,9 +26,8 @@ public partial class Shell
     void NewSlot(DateTime local)
     {
         var p=Current();
-        int total=new RoundPlan(p.Rounds,p.BreakMinutes).TotalMinutes(p.Minutes);
         EditSchedule(new Schedule(Guid.NewGuid(),p.Id,DateOnly.FromDateTime(local),
-            new TimeOnly(local.Hour,local.Minute),0,total,p.Rounds,p.BreakMinutes));
+            new TimeOnly(local.Hour,local.Minute),0,Timings.Standard.Total));
     }
 
     FrameworkElement SchedulePage()

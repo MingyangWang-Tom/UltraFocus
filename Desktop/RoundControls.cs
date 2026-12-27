@@ -4,8 +4,6 @@ namespace UltraFocus;
 
 public partial class Shell
 {
-    int rounds = 1, breakMinutes = 5;
-
     FrameworkElement RoundFields(int count, int pause, Action<int,int> changed)
     {
         var n = Input(count.ToString(), "Number of focus rounds");

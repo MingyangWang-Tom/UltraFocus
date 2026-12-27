@@ -10,8 +10,6 @@ public partial class Shell
     {
         if (data.Active is { } active) return active.Profile;
         var p = data.Profiles.FirstOrDefault(x => x.Id == selected) ?? data.Profiles[0];
-        if (p.Id!=selected && (rhythm=="Single round" || rhythm=="Profile default")) UseProfile(p);
-        if (rhythm=="Single round" && minutes==0) minutes = p.Minutes;
         selected = p.Id;
         return p;
     }
@@ -39,9 +37,8 @@ public partial class Shell
         {
             details.Visibility=revealRules ? Visibility.Visible : Visibility.Collapsed;
             bool resting=active?.Phase.IsBreak==true;
-            int apps=profile.Apps.Count, sites=profile.Sites.Count;
             string title = active==null
-                ? $"{apps} allowed app{(apps==1?"":"s")}  ·  {sites} website{(sites==1?"":"s")}"
+                ? "Review allowlist"
                 : resting ? "Restrictions off during break" : ModeName()+" active";
             toggle.Content=Row(Space(Icon(resting?"\uE785":"\uE72E",resting?"Good":"Accent",14),right:8),
                 Label(title,13,"Muted",true),Space(Icon(revealRules?"\uE70E":"\uE70D","Muted",11),left:9));

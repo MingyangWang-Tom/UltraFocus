@@ -102,6 +102,7 @@ public partial class Shell
         refreshSetup = null;
         refreshNow = null;
         if (data.Active != null && page != "End early") page = "Focus";
+        if (page!="Focus" || data.Active!=null) picker=Picker.None;
         if (page != "Profiles") draft = null;
         if (page != "Schedule") editingSchedule = null;
         var side = new DockPanel { Width = 194, Background = B("Surface"), LastChildFill = true };
@@ -110,7 +111,7 @@ public partial class Shell
         foreach (var (text, glyph) in new[] { ("Focus","\uE916"), ("Profiles","\uE8FD"), ("Schedule","\uE787"), ("Settings","\uE713") })
         {
             bool selected = text == page || page == "End early" && text == "Focus";
-            var button = Button(text, () => { page = text; Draw(); });
+            var button = Button(text, () => { page = text; picker=Picker.None; Draw(); });
             button.IsEnabled = data.Active == null || text == "Focus";
             button.Content = Row(Space(Icon(glyph, selected ? "Accent" : "Muted"),right:13),
                 Label(text,15,selected ? "Accent" : "Muted",true));

@@ -18,7 +18,6 @@ public partial class Shell : Window
     string[] connected = [];
     bool available, busy, quitting, polling;
     Guid selected;
-    int minutes;
     TextBlock banner = null!;
     TextBlock? digits, clockNote, browserNote;
     System.Windows.Shapes.Ellipse? ring;
@@ -49,7 +48,7 @@ public partial class Shell : Window
             Close();
         });
         tray.ContextMenuStrip = menu;
-        LoadPresets();
+        LoadTimings();
         LoadTimerOptions();
         guard = new(Dispatcher);
         Closing += (_, e) => { if (!quitting) { e.Cancel = true; Hide(); } };
@@ -115,6 +114,7 @@ public partial class Shell : Window
             result.PolicyAvailable != available && page == "Settings") redraw = true;
         var changed = !connected.SequenceEqual(result.Connected ?? []);
         data = result.Data ?? throw new InvalidOperationException(result.Error);
+        SeedTimings();
         available = result.PolicyAvailable;
         connected = result.Connected ?? [];
         ready = true;
@@ -176,14 +176,27 @@ public partial class Shell : Window
         shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
         shell.data.Profiles[0].Apps.Add(new("Notepad",Path.Combine(Environment.SystemDirectory,"notepad.exe")));
         shell.data.Profiles[1].Apps.Add(new("Terminal",Path.Combine(Environment.SystemDirectory,"cmd.exe")));
-        shell.data.Profiles[1]=shell.data.Profiles[1] with {Rounds=2,BreakMinutes=10};
+        shell.data.Profiles[1]=shell.data.Profiles[1] with {Minutes=50,Rounds=2,BreakMinutes=10};
         foreach (bool dark in new[]{false,true})
         {
             shell.Theme(dark);
+            shell.timings=new([],[]);
+            shell.SeedTimings();
             foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","Break","End early","Complete"})
             {
-                ComboBox Presets() => Descendants((DockPanel)shell.Content).OfType<ComboBox>().Single(x=>
-                    System.Windows.Automation.AutomationProperties.GetName(x)=="Session preset");
+                void Click(string action)
+                {
+                    var button=Descendants((DockPanel)shell.Content).OfType<Button>().Single(x=>
+                        System.Windows.Automation.AutomationProperties.GetName(x)==action || Equals(x.Content,action));
+                    button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                }
+                DockPanel Screen(string label)
+                {
+                    var setup=(DockPanel)shell.Content;
+                    setup.Background=shell.Background;
+                    Render(setup,label,1100,710);
+                    return setup;
+                }
                 if (name=="Schedule")
                 {
                     Schedule Example(int days,int hour,int minutes) => new(Guid.NewGuid(),shell.data.Profiles[0].Id,
@@ -245,42 +258,56 @@ public partial class Shell : Window
                     var form=(DockPanel)shell.Content;
                     form.Background=shell.Background;
                     Render(form,"ProfileEditor",1100,820);
-                    if(shell.draft is not {Accent:1,Symbol:1,Rounds:2} || shell.data.Profiles.Any(p=>p.Id==shell.draft.Id) || shell.draft.Apps.Count!=1)
+                    if(shell.draft is not {Accent:1,Symbol:1,Rounds:1} || shell.data.Profiles.Any(p=>p.Id==shell.draft.Id) ||
+                        shell.draft.Apps.Count!=1 || Descendants(form).OfType<TextBlock>().Any(x=>x.Text=="Minutes per round"))
                         throw new InvalidOperationException("Profile duplication did not create an independent draft.");
                     shell.draft=null;
                 }
                 if (name=="Focus")
                 {
-                    if (shell.minutes!=25 || shell.rounds!=1)
-                        throw new InvalidOperationException("Initial profile duration not applied.");
-                    Presets().SelectedIndex=1;
-                    panel = (DockPanel)shell.Content;
-                    panel.Background=shell.Background;
-                    Render(panel,name,1100,710);
-                    if (shell.rounds!=4 || shell.breakMinutes!=5 ||
+                    var study=shell.data.Profiles[0];
+                    if (shell.timings.For(study.Id)!=Timings.Standard)
+                        throw new InvalidOperationException("Initial timing not applied.");
+                    Click("Timing Standard focus");
+                    Screen("Timings");
+                    Click("Select timing Pomodoro");
+                    panel=Screen("Focus");
+                    if(shell.timings.For(study.Id) is not {Rounds:4,BreakMinutes:5} ||
                         !Descendants(panel).OfType<TextBlock>().Any(x=>x.Text=="25:00"))
-                        throw new InvalidOperationException("Pomodoro preview did not show the expected duration.");
-                    Presets().SelectedIndex=2;
-                    var setup = (DockPanel)shell.Content;
-                    setup.Background=shell.Background;
-                    Render(setup,"DeepWork",1100,710);
-                    if (shell.minutes!=50 || shell.rounds!=2 || shell.breakMinutes!=10)
-                        throw new InvalidOperationException("Deep work preset not applied.");
-                    Presets().SelectedIndex=3;
-                    setup=(DockPanel)shell.Content;
-                    setup.Background=shell.Background;
-                    Render(setup,"Custom",1100,710);
-                    var nameBox=Descendants(setup).OfType<TextBox>().Single(x=>
-                        System.Windows.Automation.AutomationProperties.GetName(x)=="New preset name");
-                    nameBox.Text="My rhythm";
-                    Descendants(setup).OfType<Button>().Single(x=>Equals(x.Content,"Save preset"))
-                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                    if (shell.savedPresets.Single().Minutes!=50 || shell.rhythm!="My rhythm")
-                        throw new InvalidOperationException("Custom preset not saved.");
-                    if (Json.Copy(shell.savedPresets).Single()!=shell.savedPresets.Single())
-                        throw new InvalidOperationException("Preset settings did not round-trip.");
-                    shell.savedPresets.Clear();
-                    shell.rhythm="Single round"; shell.minutes=25; shell.rounds=1; shell.breakMinutes=5;
+                        throw new InvalidOperationException("Pomodoro duration mismatch.");
+                    Click("Profile Study");
+                    Screen("ProfileChoice");
+                    Click("Select profile Coding");
+                    Screen("DeepWork");
+                    if(shell.timings.For(shell.selected) is not { Minutes:50,Rounds:2,BreakMinutes:10 })
+                        throw new InvalidOperationException("Coding timing not migrated.");
+                    Click("Timing Deep work × 2");
+                    Screen("CodingTimings");
+                    Click("Edit Custom");
+                    var setup=Screen("Custom");
+                    TextBox InputNamed(string title) => Descendants(setup).OfType<TextBox>().Single(x=>
+                        System.Windows.Automation.AutomationProperties.GetName(x)==title);
+                    var minutes=InputNamed("Focus minutes per round");
+                    minutes.Text="720";
+                    if(Descendants(setup).OfType<Button>().Single(x=>Equals(x.Content,"Use timing")).IsEnabled)
+                        throw new InvalidOperationException("Invalid timing allowed.");
+                    minutes.Text="37";
+                    InputNamed("New timing name").Text="Writing";
+                    Click("Save and use timing");
+                    Screen("SavedTiming");
+                    if(shell.timings.Saved.Single()!=new Timing("Writing",37,2,10))
+                        throw new InvalidOperationException("Custom timing not saved.");
+                    Click("Profile Coding");
+                    Screen("CodingProfiles");
+                    Click("Select profile Study");
+                    Screen("RestoredTiming");
+                    if(shell.timings.For(shell.selected).Name!="Pomodoro")
+                        throw new InvalidOperationException("Profile switch lost timing.");
+                    shell.page="Schedule";
+                    shell.NewSlot(DateTime.Today.AddDays(1).AddHours(11));
+                    if(shell.editingSchedule is not { Minutes:25,Rounds:1,BreakMinutes:0 })
+                        throw new InvalidOperationException("Manual timing leaked into schedule.");
+                    shell.editingSchedule=null;
                 }
                 if (name=="Schedule")
                 {

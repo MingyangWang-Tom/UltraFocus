@@ -81,6 +81,7 @@ public partial class Shell
                 if (profile!=null) UseProfile(profile);
                 Done();
             },true);
+            setup.ToolTip="Review the last timing selected for this profile.";
             content.Children.Add(Center(Row(Space(Button("Done",Done),right:10),setup)));
         }
         var card=Center(Card(content,38));

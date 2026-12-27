@@ -25,6 +25,7 @@ public record Site(string Host, bool Subdomains = false)
     }
 }
 
+// Keep legacy timing fields for existing databases and migration to local Timings.
 public record Profile(Guid Id, string Name, int Minutes, List<AppRule> Apps, List<Site> Sites,
     int Accent = -1, int Symbol = -1, int Rounds = 1, int BreakMinutes = 0)
 {
@@ -142,7 +143,7 @@ public enum Enforcement { Unconfigured, WindowsPolicy, WindowGuard }
 
 public class State
 {
-    public List<Profile> Profiles { get; set; } = [Profile.New("Study"), Profile.New("Coding") with { Minutes = 50 }, Profile.New("Work")];
+    public List<Profile> Profiles { get; set; } = [Profile.New("Study"), Profile.New("Coding"), Profile.New("Work")];
     public List<Schedule> Schedules { get; set; } = [];
     public Session? Active { get; set; }
     [JsonIgnore] public Protection? Protection => Active is { Phase.IsBreak: false } s

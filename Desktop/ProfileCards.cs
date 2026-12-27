@@ -38,11 +38,7 @@ public partial class Shell
     void UseProfile(Profile p)
     {
         selected=p.Id;
-        minutes=p.Minutes;
-        rounds=p.Rounds;
-        breakMinutes=p.Rounds==1?5:p.BreakMinutes;
-        editingMinutes=false;
-        rhythm=p.Rounds>1?"Profile default":"Single round";
+        revealRules=false;
     }
     void EditProfile(Profile? p)
     {
@@ -66,43 +62,40 @@ public partial class Shell
             title.TextWrapping=TextWrapping.NoWrap;
             title.TextTrimming=TextTrimming.CharacterEllipsis;
             title.ToolTip=p.Name;
-            var timing=p.Rounds==1 ? DurationText(p.Minutes)+" focus" :
-                $"{p.Rounds} × {p.Minutes} min  ·  {p.BreakMinutes} min breaks";
             var header=new DockPanel();
             header.Children.Add(Space(ProfileIcon(p),right:13));
-            header.Children.Add(Stack(title,Space(Label(timing,13,"Muted"),top:3)));
+            header.Children.Add(Stack(title,Space(Label(AccessCount(p),13,"Muted"),top:3)));
             var icons=Row();
             foreach (var app in p.Apps.Take(5))
                 icons.Children.Add(Space(AppImage(app,22),right:8));
             foreach(var site in p.Sites.Take(Math.Max(0,5-p.Apps.Count)))
                 icons.Children.Add(Space(SiteImage(site),right:8));
             if (p.Apps.Count+p.Sites.Count>5) icons.Children.Add(Label("+"+(p.Apps.Count+p.Sites.Count-5),13,"Muted",true));
-            var counts=Label($"{p.Apps.Count} app{(p.Apps.Count==1?"":"s")}  ·  {p.Sites.Count} site{(p.Sites.Count==1?"":"s")}",13,"Muted",true);
-            var iconRow=Pair(icons,counts);
-            iconRow.MinHeight=26;
+            icons.MinHeight=26;
             if (p.Apps.Count+p.Sites.Count==0) icons.Children.Add(Label("No access selected",13,"Muted"));
             var duplicate=Button("Duplicate",()=>EditProfile(p.Duplicate(CopyName(p)) with
             {
                 Accent=ProfileStyle(p,p.Accent,colors.Length),
-                Symbol=ProfileStyle(p,p.Symbol,symbols.Length)
+                Symbol=ProfileStyle(p,p.Symbol,symbols.Length),
+                Minutes=Timings.Standard.Minutes,Rounds=1,BreakMinutes=0
             }));
-            var start=Button("Start",()=>
+            var start=Button("Use profile",()=>
             {
                 UseProfile(p);
-                if (data.Mode==Enforcement.Unconfigured) { page="Settings"; Draw(); return; }
-                Send(new("start",p.Id,p.Minutes,Rounds:p.Rounds,BreakMinutes:p.BreakMinutes));
+                page="Focus";
+                Draw();
             },true);
-            start.ToolTip="Start "+p.Name+" now using its saved timing.";
+            start.ToolTip="Review "+p.Name+" and timing before starting.";
             var edit=Button("Edit",()=>EditProfile(p));
             foreach(var b in new[]{edit,duplicate,start})
                 AutomationProperties.SetName(b,b.Content+" "+p.Name);
             var actions=Pair(Row(edit,Space(duplicate,left:7)),start);
-            var card=Card(Stack(header,Space(iconRow,20,0,19),actions),19);
+            var card=Card(Stack(header,Space(icons,18,0,18),actions),19);
             cards.Children.Add(Space(card,0,7,14,7));
         }
         var add=Button("+  New profile",()=>EditProfile(Profile.New() with
             {Accent=data.Profiles.Count%colors.Length, Symbol=data.Profiles.Count%symbols.Length}),true);
-        var intro=Pair(Label("Choose a profile to start with its saved timing.",14,"Muted"),add);
+        var intro=Pair(Label("Choose which apps and websites you can use during focus.",14,"Muted"),add);
         return Stack(Space(intro,bottom:18),Space(cards,right:-7,left:-7));
     }
 
