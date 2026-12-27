@@ -126,7 +126,7 @@ Write-Output "Built $output ($hash)"
 if ($TestSign) {
     $notes="$root\artifacts\$base.md"
     $body=@"
-**Testing channel for Windows 11 x64.** This installer uses a temporary test certificate. Windows cannot verify the publisher. Keep Windows security features on. If you are unsure, wait for a trusted stable build.
+**Testing channel for Windows 11 x64.** This installer is self-signed. Windows cannot verify the publisher. Keep Windows security features on. Only run the installer if you trust the source.
 
 Download **$base.exe** only from this repository. Before opening the installer, [check the download](https://github.com/$repository/blob/v$version-test/README.md#check-the-download). Its SHA-256 should match this value.
 
