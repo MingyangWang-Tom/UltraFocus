@@ -1,0 +1,76 @@
+# UltraFocus
+
+A local Windows 11 focus timer with named allowlists, scheduled sessions, a typing challenge and a Chrome / Edge extension. The desktop app uses .NET 10, WPF and SQLite. No account or analytics.
+
+## Getting started
+
+1. Install the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Extract the Windows ZIP to a folder.
+2. Run **Install.cmd** as your normal Windows user. This unsigned development build installs in `%LOCALAPPDATA%\Programs\UltraFocus`, adds a Start menu shortcut, enables startup in the tray and registers the browser bridge for your account.
+3. Open **Settings** and choose **Use window blocking**. This mode minimizes disallowed windows when they appear. The processes can still run and an app may appear briefly. It does not close documents. The tray agent must be running.
+4. For each Chrome or Edge profile, visit `chrome://extensions` or `edge://extensions`. Enable Developer mode, click **Load unpacked** and select the installed **Extension** folder shown in Settings. Confirm the connection in Settings. Grant private browsing access separately if needed.
+5. In **Profiles**, choose an activity and add allowed apps, including Chrome or Edge if needed. Add website domains. Checking **Include subdomains** also permits hosts beneath that domain. Save the profile.
+6. Try one minute first. Use **Schedule** to add one-time sessions or repeat on selected weekdays. The app follows the local timezone. Sleep counts toward a session. Relaunching during a scheduled slot starts the remaining time. Fully missed slots are skipped. Local times skipped by daylight saving are omitted and repeated times use standard time.
+
+Closing the app sends it to the tray. Double-click the tray icon to reopen it. While focusing, **End early** requires typing the displayed passage. Pressing **Continue focusing** returns to the timer. Quit from the tray between sessions. Keep sign-in startup enabled for automatic window guarding. With per-user setup, quitting stops the scheduler until the next launch.
+
+### Website behavior and privacy
+
+The extension filters top-level HTTP(S) navigation, including existing tabs. A blocked visit offers a ten-second pause before the user may allow that exact host for the rest of the session. The extension uses broad website permissions to intercept navigation and shield previously open pages. Most tabs keep their state, but some restricted pages may need to be redirected. The redirect page can include the requested URL in its local fragment. Only hosts are sent to UltraFocus for exceptions.
+
+A browser with no acknowledged connection is minimized during focus. A connection is tracked per browser family. An unconnected profile, guest window, private window or embedded web view can escape filtering. Use the extension everywhere you browse, and keep unsupported browsers off the allowlist. Internal browser pages, DNS, other network traffic and embedded frames are outside coverage.
+
+SQLite stores profiles, schedules, the current session and up to 100 past session summaries under `%LOCALAPPDATA%\UltraFocus` or `%ProgramData%\UltraFocus` for service setup. It does not keep a browsing log or store the text you type. Windows and the browser may keep their own logs.
+
+## Optional service and launch prevention
+
+**Experimental. Validate on a disposable, unmanaged Windows 11 VM with a separate recovery administrator before personal use.** Live AppLocker enforcement has not been verified on Windows Home. The ordinary installer does not install a service or modify application control policies.
+
+- Choose one installation mode. Remove the per-user version before switching to service mode. The two modes use separate data stores.
+- In an elevated 64-bit Windows PowerShell window for the participating user, run `./Install.cmd -Service`. This installs into `%ProgramFiles%\UltraFocus`, registers a Windows service and a recovery task, and configures the current user for sign-in startup. Start the desktop app from Start as a normal user.
+- Launch prevention requires Windows AppLocker management cmdlets, Application Identity running, and no conflicting policies. Run the read-only inspection first. If any check fails, use window blocking. The installation never enables Application Identity itself.
+- After testing recovery on a VM, run the optional administrator verification below while idle. It temporarily denies only a harmless probe executable for the installing account, verifies the denial and then verifies rollback. Select launch prevention in Settings only after verification succeeds.
+
+```powershell
+Set-Location "$env:ProgramFiles\UltraFocus"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Policy.ps1 -Action Inspect
+# On a compatible test VM only
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Policy.ps1 -Action Verify
+```
+
+During a verified session the service applies temporary per-user executable and packaged-app rules. It keeps essential shell, sign-in, accessibility and recovery components available. Add every required helper executable for apps that use separate launchers. Existing disallowed windows are minimized by the tray agent. This is a self-discipline tool, not a security boundary against an administrator, scripts, macros or deliberate tampering.
+
+**Recovery.** At expiry the service removes its temporary rules. The independent scheduled task checks each minute and at boot for expired or stale leases. If a session fails to release, use a separate administrator account to stop the service and invoke the recovery helper. Do not delete the backup or lease before restoration.
+
+```powershell
+Stop-Service UltraFocus
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\UltraFocus\Policy.ps1" -Action Restore
+```
+
+### Uninstall
+
+Finish the current session, quit from the tray and remove the extension from each browser. Run the installed `Uninstall.ps1` from outside its folder. Use the same account and elevation as installation. Profile data remains for reinstall.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\UltraFocus\Uninstall.ps1"
+# Service installation instead, in an elevated window
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\UltraFocus\Uninstall.ps1"
+```
+
+## Development
+
+Use Windows x64, .NET 10 SDK, Windows PowerShell 5.1 and Node.js 22 or newer. From the repo root run the following.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1
+dotnet run --project Desktop
+```
+
+The build runs the session, IPC, browser and simulated policy tests, publishes the app and creates `artifacts\UltraFocus-win-x64.zip`. Add `-Offline` after dependencies have been restored. A direct developer run hosts a per-user engine and does not register the native browser host. Avoid running a developer instance alongside an installed version. Run `dotnet run --project Desktop -- --render` to render sample screens in both themes without enforcing restrictions.
+
+The service owns session decisions through a versioned named pipe. The browser host accepts only website status, exception request and confirmation messages. The desktop UI uses the same engine in both modes. SQLite commits each state transition atomically.
+
+### Manual release checks
+
+- Verify installation, tray launch, a one-minute session, app minimization, normal expiry and early exit. Confirm paste and drag-and-drop do not fill the challenge. Test sleep, restart and conflicting schedules.
+- In both browsers test existing tabs, redirects, private permissions, disconnect and reconnect, exact hosts and subdomains. Confirm a timed pass ends with its session.
+- On an isolated compatible VM, test the optional launch diagnostic and confirm a disallowed executable and Store app cannot launch. Verify shell and recovery access, an unrelated user, automatic expiry, process failure, stale lease recovery and uninstall. Keep unverified policy deployments out of production.
