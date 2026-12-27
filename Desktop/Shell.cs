@@ -105,6 +105,8 @@ public partial class Shell : Window
     void Accept(Reply result, bool redraw)
     {
         var previous = data.Active;
+        if (result.Data?.Warning != data.Warning || result.Data?.Mode != data.Mode ||
+            result.PolicyAvailable != available && page == "Settings") redraw = true;
         var changed = !connected.SequenceEqual(result.Connected ?? []);
         data = result.Data ?? throw new InvalidOperationException(result.Error);
         available = result.PolicyAvailable;
@@ -118,6 +120,7 @@ public partial class Shell : Window
             if (data.Active != null) Notify("Focus started", data.Active.Profile.Name + " until " + data.Active.End.ToLocalTime().ToString("t"));
             else Notify("Session finished", data.Warning ?? "Your apps and sites are available again.");
         }
+        else if (redraw && data.Warning != null) Notify("Protection needs attention", data.Warning);
         if (previous?.Passes.Count != data.Active?.Passes.Count || (changed && page == "Settings")) redraw = true;
         var next = data.Upcoming(DateTimeOffset.UtcNow, TimeZoneInfo.Local).FirstOrDefault();
         if (next != null && next.Key != reminded && next.Start <= DateTimeOffset.UtcNow.AddMinutes(1))

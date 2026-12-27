@@ -112,7 +112,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (!["https:", "http:"].includes(target.protocol)) throw new Error("Invalid address");
     const host = target.hostname;
     if (message.action === "back") {
-      await chrome.tabs.update(sender.tab.id, {url: "chrome://newtab/"});
+      // Leave an existing document shielded, preserving any unsaved edits.
+      await chrome.tabs.create({windowId: sender.tab.windowId});
+      if (!sender.frameId) await chrome.tabs.remove(sender.tab.id);
       return {};
     }
     if (!state?.id) await sync();

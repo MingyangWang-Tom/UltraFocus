@@ -51,6 +51,14 @@ using (var store = new Store(db))
     Check(focus.Tick(), "adjacent schedule");
     clock.Advance(3600);
     Check(focus.Tick() && state.Active == null, "finish after sleep");
+    var mountain = TimeZoneInfo.FindSystemTimeZoneById("Mountain Standard Time");
+    var skipped = monday with { Days=0,Date=new(2026,3,8),Time=new(2,30) };
+    var repeated = monday with { Days=0,Date=new(2026,11,1),Time=new(1,30) };
+    Check(skipped.Start(skipped.Date,mountain)==null, "skip spring DST gap");
+    Check(repeated.Start(repeated.Date,mountain)==DateTimeOffset.Parse("2026-11-01T08:30Z"), "fall DST uses standard time");
+    Reject(()=>focus.Save(skipped with {Date=new(2025,12,31)}), "past one-time schedule");
+    Reject(()=>Site.Normalize("https://user:pass@domain.test/"), "ignore URLs with credentials");
+    Check(Site.Normalize("https://bücher.de/test")=="xn--bcher-kva.de", "international domain");
 }
 File.Delete(db);
 
@@ -60,6 +68,7 @@ using (var server = new Server(Pipe.User, directory))
 using (var stop = new CancellationTokenSource())
 {
     var worker = server.Run(stop.Token);
+    Check((await Pipe.Send(new("configure", Mode: Enforcement.WindowsPolicy))).Error != null, "reject unverified policy");
     var result = await Pipe.Send(new("configure", Mode: Enforcement.WindowGuard));
     Check(result.Data?.Mode == Enforcement.WindowGuard, "named pipe setup");
     var active = await Pipe.Send(new("start", result.Data!.Profiles[0].Id, 1));
@@ -70,11 +79,41 @@ using (var stop = new CancellationTokenSource())
     Check((await Pipe.Send(new("status"))).Connected!.Single() == "edge", "applied policy acknowledged");
     var done = await Pipe.Send(new("end", web.Web.Id!.Value, Text: active.Data!.Active!.Passage));
     Check(done.Data!.Active == null, "IPC challenge");
+    Check((await Pipe.Send(new("allow",web.Web.Id.Value,Text:"test.org",Browser:"edge"))).Error != null, "stale site grant");
+    stop.Cancel();
+    await worker;
+}
+var policy = new SimulatedPolicy();
+using (var server = new Server(Pipe.User, directory, policy))
+using (var stop = new CancellationTokenSource())
+{
+    var worker = server.Run(stop.Token);
+    var setup = await Pipe.Send(new("configure", Mode: Enforcement.WindowsPolicy));
+    var profile = setup.Data!.Profiles[0];
+    var session = (await Pipe.Send(new("start",profile.Id,1))).Data!.Active!;
+    Check(policy.Installed == session.Id, "apply simulated launch rules");
+    await Pipe.Send(new("end",session.Id,Text:session.Passage));
+    Check(policy.Installed == null, "release rules on early exit");
+    policy.Fail = true;
+    var failed = await Pipe.Send(new("start",profile.Id,1));
+    Check(failed.Data is { Active:null, Mode:Enforcement.Unconfigured, Warning:not null }, "refuse silent downgrade after launch policy failure");
     stop.Cancel();
     await worker;
 }
 File.Delete(Path.Combine(directory, "focus.db"));
 Directory.Delete(directory);
+
+class SimulatedPolicy : IPolicy
+{
+    public bool Available => true;
+    public bool Fail;
+    public Guid? Installed;
+    public void Reconcile(Session? active)
+    {
+        if (active != null && Fail) throw new InvalidOperationException("Simulated failure");
+        Installed = active?.Id;
+    }
+}
 
 class TestClock : TimeProvider
 {

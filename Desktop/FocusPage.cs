@@ -95,7 +95,7 @@ public partial class Shell
         right.Children.Add(Card(items));
         var next = data.Upcoming(DateTimeOffset.UtcNow,TimeZoneInfo.Local).FirstOrDefault();
         var note = next == null ? "No upcoming sessions" :
-            data.Profiles.Single(x => x.Id == next.Rule.ProfileId).Name + " · " + next.Start.ToLocalTime().ToString("ddd, MMM d · t");
+            data.Profiles.Single(x => x.Id == next.Rule.ProfileId).Name + " · " + next.Start.ToLocalTime().ToString("ddd, MMM d · h:mm tt");
         var schedule = Stack(Row(Space(Icon("\uE787"),right:10),Label("Up next",16,"Ink",true)),
             Space(Label(note,14,"Muted"),top:12));
         if (active == null) schedule.Children.Add(Space(Button("View schedule", () => {page="Schedule";Draw();}),top:18));

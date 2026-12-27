@@ -71,7 +71,7 @@ public sealed class Server : IDisposable
                     wait = focus.Pass(r.Id, r.Text!, r.Action == "allow");
                     if (r.Action == "allow" && wait == 0) Commit();
                 }
-                return new(Web: new(active?.Id, active?.End, active?.Profile.Sites ?? [], active?.Passes ?? [], wait));
+                return new(Web: new(active?.Id, active?.End, active?.Profile.Sites ?? [], active?.Passes.ToList() ?? [], wait));
             }
             switch (r.Action)
             {

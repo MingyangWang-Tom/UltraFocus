@@ -18,6 +18,8 @@ Invoke-DotnetChecked build UltraFocus.slnx -c Release --no-restore
 Invoke-DotnetChecked run --project Checks -c Release --no-build
 & node Checks/browser.mjs
 if ($LASTEXITCODE) { throw 'Browser checks failed.' }
+& node Checks/worker.mjs
+if ($LASTEXITCODE) { throw 'Browser worker checks failed.' }
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File Checks/Policy.Tests.ps1
 if ($LASTEXITCODE) { throw 'Policy checks failed.' }
 $destination = Join-Path $PSScriptRoot "artifacts\staging\$([guid]::NewGuid())\UltraFocus"
@@ -27,6 +29,7 @@ foreach ($project in 'Desktop','Engine','Bridge') {
 }
 Copy-Item -LiteralPath 'Extension' -Destination $destination -Recurse
 Copy-Item -Path 'Setup\*','LICENSE','README.md' -Destination $destination
+Invoke-DotnetChecked "$destination\UltraFocus.dll" --render
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$destination\Install.ps1" -CheckOnly
 if ($LASTEXITCODE) { throw 'Installer validation failed.' }
 Compress-Archive -LiteralPath $destination -DestinationPath 'artifacts\UltraFocus-win-x64.zip' -Force
