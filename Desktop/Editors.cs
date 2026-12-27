@@ -341,6 +341,6 @@ public partial class Shell
                 Row(Pill(connected.Contains("chrome")?"Chrome connected":"Chrome offline"),
                     Space(Pill(connected.Contains("edge")?"Edge connected":"Edge offline"),left:10)),
                 Space(instructions,12,0,14),open)),top:15),
-            Space(Card(Stack(Label("Preferences",18,"Ink",true,8),Field("Time format",ClockChoice()),darkBox,startup)),top:15));
+            Space(Card(Stack(Label("Preferences",18,"Ink",true,8),Field("Time format",ClockChoice()),CompletionPreference(),darkBox,startup)),top:15));
     }
 }

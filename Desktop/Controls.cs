@@ -105,8 +105,8 @@ public partial class Shell
         if (page != "Profiles") draft = null;
         if (page != "Schedule") editingSchedule = null;
         var side = new DockPanel { Width = 194, Background = B("Surface"), LastChildFill = true };
-        var logo = Row(Card(Icon("\uE7C1","Surface",21), 9, "Primary", 13), Space(Label("UltraFocus",19,"Ink",true),left:10));
-        var nav = Stack(Space(logo,28,0,38,17));
+        StackPanel Logo() => Row(Card(Icon("\uE7C1","Surface",21), 9, "Primary", 13), Space(Label("UltraFocus",19,"Ink",true),left:10));
+        var nav = Stack(Space(Logo(),28,0,38,17));
         foreach (var (text, glyph) in new[] { ("Focus","\uE916"), ("Profiles","\uE8FD"), ("Schedule","\uE787"), ("Settings","\uE713") })
         {
             bool selected = text == page || page == "End early" && text == "Focus";
@@ -125,9 +125,10 @@ public partial class Shell
         side.Children.Add(Space(status,0,10,27,26));
         side.Children.Add(nav);
         var shell = new DockPanel();
-        if (data.Active==null) shell.Children.Add(side);
+        if (data.Active==null && page!="Complete") shell.Children.Add(side);
         var main = new DockPanel { Margin = new Thickness(30,28,30,20) };
         FrameworkElement title = Label(page=="Focus" ? Greeting() : page,29,"Ink",true);
+        if (page=="Complete") title=Logo();
         if (page=="Focus" && data.Active is { } session)
         {
             var label=Label(session.Profile.Name,17,"Ink",true);
@@ -146,7 +147,7 @@ public partial class Shell
         var pane = page switch
         {
             "Profiles" => Profiles(), "Schedule" => SchedulePage(), "Settings" => Settings(),
-            "End early" => Challenge(), _ => FocusPage()
+            "End early" => Challenge(), "Complete" => CompletionPage(), _ => FocusPage()
         };
         main.Children.Add(new ScrollViewer { Content = pane, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0,0,6,6) });

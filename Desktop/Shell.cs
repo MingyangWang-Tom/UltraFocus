@@ -39,6 +39,7 @@ public partial class Shell : Window
         StateChanged += (_,_) => SyncTimerWindow();
         tray = new Forms.NotifyIcon { Text = "UltraFocus", Visible = true, Icon = System.Drawing.SystemIcons.Application };
         tray.DoubleClick += (_, _) => Reveal();
+        tray.BalloonTipClicked += (_, _) => { if (page=="Complete") Reveal(); };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open UltraFocus", null, (_, _) => Reveal());
         menu.Items.Add("Quit", null, (_, _) =>
@@ -122,9 +123,19 @@ public partial class Shell : Window
         {
             revealRules=false;
             page = "Focus";
+            completed = null;
             redraw = true;
             if (data.Active != null) Notify(PhaseName(data.Active), data.Active.Profile.Name + " until " + clockFormat.Local(data.Active.Phase.End));
-            else Notify("Session finished", data.Warning ?? "Your apps and sites are available again.");
+            else
+            {
+                if (previous != null && ShowCompletion && data.History.LastOrDefault() is { Outcome:"Completed" } last &&
+                    last.Start==previous.Start && last.End==previous.End)
+                {
+                    completed = new(last,previous.Profile.Id,previous.Intention);
+                    page = "Complete";
+                }
+                Notify("Session finished", data.Warning ?? "Your apps and sites are available again.");
+            }
         }
         else if (data.Active is { } current && previous?.PhaseIndex != current.PhaseIndex)
         {
@@ -169,7 +180,7 @@ public partial class Shell : Window
         foreach (bool dark in new[]{false,true})
         {
             shell.Theme(dark);
-            foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","Break","End early"})
+            foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","Break","End early","Complete"})
             {
                 ComboBox Presets() => Descendants((DockPanel)shell.Content).OfType<ComboBox>().Single(x=>
                     System.Windows.Automation.AutomationProperties.GetName(x)=="Session preset");
@@ -189,11 +200,44 @@ public partial class Shell : Window
                 }
                 if (name == "Break" && shell.data.Active is { } first)
                     shell.data.Active = first with { Start=first.Start.AddMinutes(-20), End=first.End.AddMinutes(-20), PhaseIndex=1 };
-                shell.page = name is "Active" or "Break" ? "Focus" : name;
-                shell.Draw();
+                if (name=="Complete")
+                {
+                    var now=DateTimeOffset.UtcNow;
+                    var active=shell.data.Active! with { Start=now.AddMinutes(-115), Joined=now.AddMinutes(-115), End=now };
+                    void Finish(string outcome)
+                    {
+                        shell.data.Active=active;
+                        var finished=Json.Copy(shell.data);
+                        new Focus(finished,TimeProvider.System).Finish(outcome);
+                        shell.Accept(new(finished),false);
+                    }
+                    Finish("Ended early");
+                    if(shell.completed!=null || shell.page!="Focus")
+                        throw new InvalidOperationException("Early exit must not display a completion summary.");
+                    Finish("Completed");
+                    if (shell.page!="Complete" || shell.completed?.Stats.CompletedRounds!=4)
+                        throw new InvalidOperationException("Missed natural session completion.");
+                }
+                else
+                {
+                    shell.page = name is "Active" or "Break" ? "Focus" : name;
+                    shell.Draw();
+                }
                 var panel = (DockPanel)shell.Content;
                 panel.Background = shell.Background;
                 Render(panel, name, 1100, 710);
+                if (name=="Complete")
+                {
+                    if (!Descendants(panel).OfType<TextBlock>().Any(x=>x.Text=="1h 40m") ||
+                        !Descendants(panel).OfType<Button>().Any(x=>Equals(x.Content,"Start another session")))
+                        throw new InvalidOperationException("Completion should exclude breaks and offer another session.");
+                    Descendants(panel).OfType<Button>().Single(x=>Equals(x.Content,"Done"))
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    shell.Accept(new(shell.data),false);
+                    if(shell.page!="Focus" || shell.completed!=null)
+                        throw new InvalidOperationException("Dismissed completion reappeared.");
+                    shell.data.History.Clear();
+                }
                 if (name=="Profiles")
                 {
                     var duplicate=Descendants(panel).OfType<Button>().First(x=>Equals(x.Content,"Duplicate"));

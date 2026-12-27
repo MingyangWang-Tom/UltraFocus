@@ -103,6 +103,22 @@ public record Session(Guid Id, Profile Profile, DateTimeOffset Start, DateTimeOf
 public record History(string Profile, DateTimeOffset Start, DateTimeOffset End, string Outcome,
     DateTimeOffset? PlannedEnd = null, int Rounds = 1, int BreakMinutes = 0, DateTimeOffset? Joined = null)
 {
+    [JsonIgnore] public int CompletedRounds
+    {
+        get
+        {
+            if (PlannedEnd == null) return Outcome=="Completed" ? 1 : 0;
+            var plan = new RoundPlan(Rounds,BreakMinutes);
+            int count = 0;
+            for (int i = 0; i < Rounds; i++)
+            {
+                var round = plan.At(Start,PlannedEnd.Value,i*2);
+                if (round.End > (Joined ?? Start) && round.End <= End) count++;
+            }
+            return count;
+        }
+    }
+
     public TimeSpan FocusBetween(DateTimeOffset from, DateTimeOffset until)
     {
         var since = Joined > from ? Joined.Value : from;

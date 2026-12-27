@@ -201,7 +201,8 @@ public partial class Shell
             if (lastDay != now.Date)
             {
                 lastDay=now.Date;
-                int focused = (int)data.History.Sum(h=>h.FocusBetween(new DateTimeOffset(lastDay),now).TotalMinutes);
+                int focused = (int)Math.Round(data.History.Sum(h=>h.FocusBetween(new DateTimeOffset(lastDay),now).TotalMinutes),
+                    MidpointRounding.AwayFromZero);
                 today.Text = focused==0 ? "0 min focused" : DurationText(focused)+" focused";
             }
             duration.Text=Countdown(TimeSpan.FromMinutes(Math.Clamp(minutes,0,720)));

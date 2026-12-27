@@ -95,7 +95,8 @@ public sealed class Focus(State state, TimeProvider clock)
         var profile = Data.Profiles.Single(p => p.Id == id);
         Data.Warning = null;
         Data.Active = new(Guid.NewGuid(), Json.Copy(profile), start, end,
-            passages[Random.Shared.Next(passages.Length)], [], key, rounds, breakMinutes, Intention:intention, Joined:Now);
+            passages[Random.Shared.Next(passages.Length)], [], key, rounds, breakMinutes, Intention:intention,
+            Joined:key==null ? start : Now);
         if (key != null) Data.Occurrences = Data.Occurrences.TakeLast(255).Append(key).ToList();
         requests.Clear();
     }

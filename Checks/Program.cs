@@ -71,6 +71,7 @@ using (var store = new Store(db))
     Check(store.Load().Active!.Passes.Single() == "docs.example.org", "recover active session and pass");
     focus.End(session.Id, session.Passage);
     Check(state.Active == null, "end early");
+    Check(state.History.Single().CompletedRounds==0,"no completed round on early exit");
     Check(state.History.Single().FocusBetween(session.Start,session.End)==TimeSpan.FromSeconds(10),
         "only credit elapsed focus on early exit");
     Reject(()=>focus.Start(profile.Id,5,intention:new string('x',121)), "reject oversized intention");
@@ -132,6 +133,10 @@ using (var store = new Store(db))
     clock.Advance(60*24);
     Check(recovered.Tick() && recovered.Data.Active==null, "scheduled block finishes once");
     var latest = recovered.Data.History.Last();
+    Check(latest.CompletedRounds==3,"exclude rounds missed before joining");
+    Check((latest with {Joined=latest.Start,End=latest.Start.AddMinutes(25)}).CompletedRounds==1,
+        "credit a round at its exact end");
+    Check((latest with {Joined=latest.Start}).CompletedRounds==4,"count all completed focus rounds");
     Check(latest.FocusBetween(latest.Start,latest.End)==TimeSpan.FromMinutes(75),"exclude missed time and breaks from daily progress");
     Check(latest.FocusBetween(latest.End.AddMinutes(-12),latest.End)==TimeSpan.FromMinutes(12),"split daily progress at midnight");
     var future = new State {Schedules=[planned with {Date=new(2026,2,1)}]};
