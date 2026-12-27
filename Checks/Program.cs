@@ -55,6 +55,11 @@ using (var store = new Store(db))
     Reject(() => focus.Save(tuesday with { Days = 0, Date = new(2026, 1, 6) }), "weekly vs one-off");
     Reject(() => focus.Start(profile.Id, 30), "manual conflict");
     focus.Save(tuesday with { Time = new(0, 20) });
+    var edited = tuesday with { Time = new(0, 20), Rounds=2, BreakMinutes=4 };
+    focus.Save(edited);
+    Check(state.Schedules.Count==2 && state.Schedules.Single(s=>s.Id==edited.Id)==edited,"edit schedule in place");
+    Reject(()=>focus.Save(tuesday), "edited schedule cannot overlap another session");
+    Check(state.Schedules.Contains(edited),"failed edit keeps original schedule");
     clock.Advance(1200);
     Check(focus.Tick() && state.Active!.End == DateTimeOffset.Parse("2026-01-06T00:20Z"), "resume partial slot");
     Check(state.Active!.Passes.Count == 0, "passes expire");

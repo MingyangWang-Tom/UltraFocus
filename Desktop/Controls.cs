@@ -101,6 +101,7 @@ public partial class Shell
     {
         if (data.Active != null && page != "End early") page = "Focus";
         if (page != "Profiles") draft = null;
+        if (page != "Schedule") editingSchedule = null;
         var side = new DockPanel { Width = 194, Background = B("Surface"), LastChildFill = true };
         var logo = Row(Card(Icon("\uE7C1","Surface",21), 9, "Primary", 13), Space(Label("UltraFocus",19,"Ink",true),left:10));
         var nav = Stack(Space(logo,28,0,38,17));

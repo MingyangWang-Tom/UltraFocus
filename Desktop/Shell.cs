@@ -199,6 +199,18 @@ public partial class Shell : Window
                     format.SelectedIndex = 0;
                     if (from.Text != "11:45" || to.Text != "13:15")
                         throw new InvalidOperationException("Clock format changed the draft schedule.");
+                    var overnight = Descendants(panel).OfType<Button>().First(x=>x.ToolTip is string tip && tip.Contains("+1 day"));
+                    overnight.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    var editor = (DockPanel)shell.Content;
+                    editor.Background = shell.Background;
+                    Render(editor,"EditSchedule",1100,710);
+                    if (shell.editingSchedule != shell.data.Schedules[2] ||
+                        !Descendants(editor).OfType<TextBox>().Any(x=>x.Text=="1:00"))
+                        throw new InvalidOperationException("Overnight schedule did not open for editing.");
+                    Descendants(editor).OfType<Button>().Single(x=>Equals(x.Content,"Cancel"))
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    if (shell.editingSchedule!=null || shell.data.Schedules.Count!=3)
+                        throw new InvalidOperationException("Cancel modified the schedule.");
                     shell.data.Schedules.Clear();
                 }
                 if (name is "Active" or "Break")

@@ -131,6 +131,12 @@ public partial class Shell
     }
 
     int week;
+    Schedule? editingSchedule;
+    void EditSchedule(Schedule? entry)
+    {
+        editingSchedule = entry;
+        Draw();
+    }
     static string AmPmPreference => Path.Combine(Home, "clock-am-pm");
     ClockFormat clockFormat;
     string TimeRange(Schedule entry) =>
@@ -184,9 +190,13 @@ public partial class Shell
                 text.TextWrapping = TextWrapping.NoWrap;
                 var line = Stack(Center(text));
                 if (entry.EndTime < entry.Time) line.Children.Add(Center(Label("+1 day",11,"Muted")));
-                var eventCard = Card(line,0,"Surface",7);
+                var eventCard = Button("Edit",()=>EditSchedule(entry));
+                eventCard.Content = line;
+                eventCard.Background = B("Surface");
+                eventCard.BorderBrush = B("Line");
                 eventCard.Padding = new Thickness(0,5,0,5);
-                eventCard.ToolTip = data.Profiles.Single(x=>x.Id==entry.ProfileId).Name+" · "+TimeRange(entry);
+                eventCard.ToolTip = "Edit " + data.Profiles.Single(x=>x.Id==entry.ProfileId).Name+" · "+TimeRange(entry);
+                System.Windows.Automation.AutomationProperties.SetName(eventCard, (string)eventCard.ToolTip);
                 column.Children.Add(Space(eventCard,top:4));
             }
             calendar.Children.Add(Space(Card(column,4,date==today?"Tint":"Soft",11),right:4,bottom:4));
@@ -199,24 +209,32 @@ public partial class Shell
             string profile = data.Profiles.Single(x=>x.Id==s.ProfileId).Name;
             var details = s.Rounds == 1 ? days : days + "   ·   " + Breakdown(new(s.Rounds,s.BreakMinutes),s.Minutes);
             items.Children.Add(Space(Pair(Stack(Label($"{profile}  ·  {TimeRange(s)}",15,"Ink",true),
-                Label(details,13,"Muted")),Button("Remove",()=>Send(new("deleteSchedule",s.Id)))),top:15));
+                Label(details,13,"Muted")),Row(Button("Edit",()=>EditSchedule(s)),
+                Space(Button("Remove",()=>
+                {
+                    if (MessageBox.Show(this,$"Remove {profile} · {TimeRange(s)} for {days}?", "Remove schedule",
+                        MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
+                        Send(new("deleteSchedule",s.Id));
+                }),left:8))),top:15));
         }
         return Stack(Space(calendar,top:15),items);
     }
 
     FrameworkElement SchedulePage()
     {
-        var profileBox = Combo(data.Profiles,"Name","Scheduled profile");
+        var edit = editingSchedule;
+        var profileBox = Combo(data.Profiles,"Name","Scheduled profile",
+            edit==null ? 0 : data.Profiles.FindIndex(p=>p.Id==edit.ProfileId));
         var now = DateTime.Now;
         var start = now.Date.AddMinutes(15 * (1 + (int)now.TimeOfDay.TotalMinutes / 15));
-        var dateBox = new DatePicker {SelectedDate=start.Date, MinWidth=140, VerticalContentAlignment=VerticalAlignment.Center,
+        var dateBox = new DatePicker {SelectedDate=edit?.Date.ToDateTime(TimeOnly.MinValue) ?? start.Date, MinWidth=140, VerticalContentAlignment=VerticalAlignment.Center,
             Foreground=Brushes.Black,Background=Brushes.White};
-        var time = Input(clockFormat.Format(TimeOnly.FromDateTime(start)),"Start time",110);
-        var end = Input(clockFormat.Format(TimeOnly.FromDateTime(start.AddMinutes(data.Profiles[0].Minutes))),"End time",110);
+        var time = Input(clockFormat.Format(edit?.Time ?? TimeOnly.FromDateTime(start)),"Start time",110);
+        var end = Input(clockFormat.Format(edit?.EndTime ?? TimeOnly.FromDateTime(start.AddMinutes(data.Profiles[0].Minutes))),"End time",110);
         var overview = new Border();
         var dates = Label("",18,"Ink",true);
         var summary = Label("",14,"Accent",true);
-        var plan = new RoundPlan(1,0);
+        var plan = new RoundPlan(edit?.Rounds ?? 1, edit?.BreakMinutes ?? 0);
         void ShowWeek(int offset)
         {
             week = offset;
@@ -225,19 +243,17 @@ public partial class Shell
             dates.Text = $"{monday:MMM d} – {monday.AddDays(6):MMM d, yyyy}";
             overview.Child = WeekOverview(monday);
         }
-        ShowWeek(week);
+        if (edit == null) ShowWeek(week);
         var format = ClockChoice(previous =>
         {
             foreach (var box in new[]{time,end})
             {
                 if (previous.TryParse(box.Text, out var parsed)) box.Text = clockFormat.Format(parsed);
             }
-            ShowWeek(week);
+            if (edit == null) ShowWeek(week);
             PreviewSchedule();
         });
-        var title = Pair(dates, Row(Space(format,right:14), Button("‹",()=>ShowWeek(week-1)),
-            Space(Button("Today",()=>ShowWeek(0)),left:5), Space(Button("›",()=>ShowWeek(week+1)),left:5)));
-        var fields = RoundFields(1,5,(count,gap)=>
+        var fields = RoundFields(plan.Rounds,plan.Rounds==1 ? 5 : plan.BreakMinutes,(count,gap)=>
         {
             plan = new(count,count>1 ? gap : 0);
             PreviewSchedule();
@@ -258,28 +274,37 @@ public partial class Shell
         end.TextChanged += (_,_)=>PreviewSchedule();
         PreviewSchedule();
         var weekDays = new WrapPanel();
-        int mask=0;
+        int mask=edit?.Days ?? 0;
+        dateBox.IsEnabled=mask==0;
         foreach (int day in new[]{1,2,3,4,5,6,0})
         {
-            var box = new CheckBox {Content=((DayOfWeek)day).ToString()[..3]};
+            var box = new CheckBox {Content=((DayOfWeek)day).ToString()[..3],IsChecked=(mask & 1<<day)!=0};
             box.Click += (_,_)=>{mask ^= 1<<day;dateBox.IsEnabled=mask==0;};
             weekDays.Children.Add(box);
         }
-        var create = Button("Add schedule",()=>
+        var create = Button(edit==null ? "Add schedule" : "Save changes",()=>
         {
             var local = clockFormat.Parse(time.Text);
             int mins = Schedule.SpanMinutes(local, clockFormat.Parse(end.Text));
             if (mask == 0 && dateBox.SelectedDate == null) throw new ArgumentException("Choose a date.");
-            Send(new("schedule",Schedule:new(Guid.NewGuid(),((Profile)profileBox.SelectedItem).Id,
-                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins,plan.Rounds,plan.BreakMinutes)));
+            Send(new("schedule",Schedule:new(edit?.Id ?? Guid.NewGuid(),((Profile)profileBox.SelectedItem).Id,
+                DateOnly.FromDateTime(dateBox.SelectedDate ?? now),local,mask,mins,plan.Rounds,plan.BreakMinutes)),
+                ()=>editingSchedule=null);
         },true);
-        return Stack(Card(Stack(title,overview)),
-            Space(Card(Stack(Label("Schedule a session",18,"Ink",true,15),
+        var buttons = Row();
+        if (edit != null) buttons.Children.Add(Space(Button("Cancel",()=>EditSchedule(null)),right:8));
+        buttons.Children.Add(create);
+        var heading = Label(edit==null ? "Schedule a session" : edit.Days==0 ? "Edit session" : "Edit weekly schedule",18,"Ink",true);
+        var form = Card(Stack(Space(edit==null ? (FrameworkElement)heading : Pair(heading,format),bottom:15),
                 Pair(Field("Profile",profileBox),Row(Space(Field("Date",dateBox),left:12),
                     Space(Field("Start",time),left:12),Space(Field("End",end),left:12))),
                 Space(fields,bottom:16),
                 Label("Repeat weekly  ·  Leave unchecked for a one-time session",13,"Muted",true),
-                weekDays,Space(Pair(summary,create),top:14))),top:16));
+                weekDays,Space(Pair(summary,buttons),top:14)));
+        if (edit != null) return form;
+        var title = Pair(dates, Row(Space(format,right:14), Button("‹",()=>ShowWeek(week-1)),
+            Space(Button("Today",()=>ShowWeek(0)),left:5), Space(Button("›",()=>ShowWeek(week+1)),left:5)));
+        return Stack(Card(Stack(title,overview)),Space(form,top:16));
     }
 
     FrameworkElement Settings()
