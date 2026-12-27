@@ -100,6 +100,7 @@ public partial class Shell
     void Draw()
     {
         refreshSetup = null;
+        refreshNow = null;
         if (data.Active != null && page != "End early") page = "Focus";
         if (page != "Profiles") draft = null;
         if (page != "Schedule") editingSchedule = null;

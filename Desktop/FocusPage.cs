@@ -116,6 +116,7 @@ public partial class Shell
     void UpdateClock()
     {
         UpdateMini();
+        refreshNow?.Invoke();
         if (page!="Focus") return;
         if (data.Active is not { } active) { refreshSetup?.Invoke(); return; }
         if (digits==null || ring==null || clockNote==null) return;

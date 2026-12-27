@@ -177,7 +177,9 @@ public partial class Shell : Window
                 {
                     Schedule Example(int days,int hour,int minutes) => new(Guid.NewGuid(),shell.data.Profiles[0].Id,
                         DateOnly.FromDateTime(DateTime.Today),new(hour,0),days,minutes);
-                    shell.data.Schedules = [Example(42,8,240),Example(10,13,90),Example(16,23,120)];
+                    shell.data.Schedules = [Example(42,8,240) with {Intention="Research"},
+                        Example(10,13,90) with {ProfileId=shell.data.Profiles[1].Id},
+                        Example(16,23,120),Example(20,10,120) with {ProfileId=shell.data.Profiles[2].Id}];
                 }
                 if (name == "Active")
                 {
@@ -238,34 +240,42 @@ public partial class Shell : Window
                 }
                 if (name=="Schedule")
                 {
-                    var format = Descendants(panel).OfType<ComboBox>().Single(x =>
-                        System.Windows.Automation.AutomationProperties.GetName(x)=="Time format");
-                    var from = Descendants(panel).OfType<TextBox>().Single(x =>
-                        System.Windows.Automation.AutomationProperties.GetName(x)=="Start time");
-                    var to = Descendants(panel).OfType<TextBox>().Single(x =>
-                        System.Windows.Automation.AutomationProperties.GetName(x)=="End time");
-                    from.Text = "11:45";
-                    to.Text = "13:15";
-                    format.SelectedIndex = 1;
-                    Render(panel, "Schedule-AMPM", 1100, 710);
-                    if (from.Text != "11:45 AM" || to.Text != "1:15 PM" ||
-                        !Descendants(panel).OfType<TextBlock>().Any(t => t.Text == "8:00 AM – 12:00 PM"))
-                        throw new InvalidOperationException("AM/PM schedule did not update correctly.");
-                    format.SelectedIndex = 0;
-                    if (from.Text != "11:45" || to.Text != "13:15")
-                        throw new InvalidOperationException("Clock format changed the draft schedule.");
-                    var overnight = Descendants(panel).OfType<Button>().First(x=>x.ToolTip is string tip && tip.Contains("+1 day"));
+                    var overnight=Descendants(panel).OfType<Button>().First(x=>x.ToolTip is string tip && tip.Contains("+1 day"));
                     overnight.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                    var editor = (DockPanel)shell.Content;
-                    editor.Background = shell.Background;
-                    Render(editor,"EditSchedule",1100,710);
-                    if (shell.editingSchedule != shell.data.Schedules[2] ||
+                    var editor=(DockPanel)shell.Content;
+                    editor.Background=shell.Background;
+                    Render(editor,"EditSchedule",1100,790);
+                    if(shell.editingSchedule!=shell.data.Schedules[2] ||
                         !Descendants(editor).OfType<TextBox>().Any(x=>x.Text=="1:00"))
                         throw new InvalidOperationException("Overnight schedule did not open for editing.");
+                    var format=Descendants(editor).OfType<ComboBox>().Single(x=>x.IsEnabled &&
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="Time format");
+                    var from=Descendants(editor).OfType<TextBox>().Single(x=>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="Start time");
+                    var to=Descendants(editor).OfType<TextBox>().Single(x=>
+                        System.Windows.Automation.AutomationProperties.GetName(x)=="End time");
+                    from.Text="11:45";
+                    to.Text="13:15";
+                    format.SelectedIndex=1;
+                    if(from.Text!="11:45 AM" || to.Text!="1:15 PM")
+                        throw new InvalidOperationException("Clock format changed the draft schedule.");
                     Descendants(editor).OfType<Button>().Single(x=>Equals(x.Content,"Cancel"))
                         .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                    if (shell.editingSchedule!=null || shell.data.Schedules.Count!=3)
+                    if (shell.editingSchedule!=null || shell.data.Schedules.Count!=4)
                         throw new InvalidOperationException("Cancel modified the schedule.");
+                    var calendar=(DockPanel)shell.Content;
+                    calendar.Background=shell.Background;
+                    Render(calendar,"Schedule-AMPM",1260,760);
+                    if(!Descendants(calendar).OfType<TextBlock>().Any(t=>t.Text=="8:00 AM – 12:00 PM"))
+                        throw new InvalidOperationException("AM/PM schedule did not update.");
+                    Descendants(calendar).OfType<Button>().Single(x=>Equals(x.Content,"Agenda"))
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    var list=(DockPanel)shell.Content;
+                    list.Background=shell.Background;
+                    Render(list,"Agenda",1100,770);
+                    if(!shell.agenda) throw new InvalidOperationException("Agenda switch failed.");
+                    shell.agenda=false;
+                    shell.clockFormat=new(false);
                     shell.data.Schedules.Clear();
                 }
                 if (name is "Active" or "Break")
