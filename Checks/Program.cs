@@ -13,6 +13,49 @@ void Reject(Action action, string name)
     throw new Exception("Expected rejection: " + name);
 }
 
+var oldPresets=Json.Read<List<Timing>>("""[{"name":"Quick focus","minutes":17,"rounds":1,"breakMinutes":5}]""");
+var study=Profile.New("Study") with {Minutes=32,Rounds=3,BreakMinutes=7};
+var work=Profile.New("Work") with {Rounds=4,BreakMinutes=5};
+var twin=study.Duplicate("Reading");
+var library=Timings.FromPresets(oldPresets).WithProfiles([study,work,twin]);
+Check(library.Saved.Count==2 && library.Saved[0]==new Timing("Quick focus (2)",17),
+    "import old presets without name collisions or phantom breaks");
+Check(library.For(study.Id)==library.For(twin.Id) && library.For(study.Id).Total==110,
+    "reuse identical legacy profile timings");
+Check(library.For(work.Id).Name=="Pomodoro" && library.For(work.Id).Total==115,
+    "match existing built-ins on migration");
+var remembered=library.Select(work.Id,new("Custom",16,2,3)).Save(study.Id,new("Writing",42));
+remembered=Json.Copy(remembered).WithProfiles([study,work,twin]);
+Check(remembered.For(work.Id).Total==35 && remembered.For(study.Id).Minutes==42 &&
+    remembered.For(twin.Id).Minutes==32,"remember independent choices and unnamed timings across reloads");
+var removed=remembered.Remove(remembered.For(twin.Id)).WithProfiles([study,work,twin]);
+Check(removed.For(twin.Id)==new Timing("Custom",32,3,7) && removed.Saved.Count==2,
+    "deletion preserves the effective duration without reimporting a preset");
+Check(removed.For(Guid.NewGuid())==Timings.Standard,"new profile uses standard focus");
+Reject(()=>library.Save(work.Id,new("pomodoro",5)),"reserve built-in names");
+Reject(()=>library.Select(work.Id,new("Custom",150,5,2)),"reject oversized timing");
+Reject(()=>library.Save(work.Id,new("   ",17)),"reject empty saved timing names");
+var settings=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
+Directory.CreateDirectory(settings);
+try
+{
+    var source=Path.Combine(settings,"presets.json");
+    var timingStore=new TimingStore(settings);
+    var original=Json.Write(oldPresets);
+    File.WriteAllText(source,original);
+    timingStore.Write(timingStore.Load().WithProfiles([study,work,twin]));
+    timingStore.Write(timingStore.Load().Select(work.Id,Timings.Standard));
+    var loaded=timingStore.Load().WithProfiles([study,work,twin]);
+    Check(loaded.For(work.Id)==Timings.Standard && loaded.Saved.Count==2 &&
+        File.ReadAllText(source)==original,"upgrade once, atomically replace preferences and preserve legacy data");
+}
+finally
+{
+    File.Delete(Path.Combine(settings,"presets.json"));
+    File.Delete(Path.Combine(settings,"timings.json"));
+    File.Delete(Path.Combine(settings,"timings.json.tmp"));
+    Directory.Delete(settings);
+}
 var clock = new TestClock();
 var military = new ClockFormat(false);
 var amPm = new ClockFormat(true);
