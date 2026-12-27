@@ -238,7 +238,7 @@ public partial class Shell
         var profileBox = Combo(data.Profiles,"Name","Scheduled profile",
             data.Profiles.FindIndex(p=>p.Id==edit.ProfileId));
         var now = DateTime.Now;
-        var dateBox = new DatePicker {SelectedDate=edit.Date.ToDateTime(TimeOnly.MinValue), MinWidth=132, VerticalContentAlignment=VerticalAlignment.Center,
+        var dateBox = new DatePicker {SelectedDate=edit.Date.ToDateTime(TimeOnly.MinValue), MinWidth=132, Height=39, VerticalContentAlignment=VerticalAlignment.Center,
             Foreground=Brushes.Black,Background=Brushes.White};
         var time = Input(clockFormat.Format(edit.Time),"Start time",108);
         var end = Input(clockFormat.Format(edit.EndTime),"End time",108);
@@ -275,12 +275,19 @@ public partial class Shell
         end.TextChanged += (_,_)=>PreviewSchedule();
         PreviewSchedule();
         var weekDays = new WrapPanel();
+        var repeatHint=Label("",13,"Muted",true);
         int mask=edit.Days;
-        dateBox.IsEnabled=mask==0;
+        void UpdateRecurrence()
+        {
+            dateBox.IsEnabled=mask==0;
+            repeatHint.Text=mask==0 ? "Repeat weekly  ·  Leave unchecked for a one-time session" :
+                "Repeat weekly  ·  Times apply to all selected days";
+        }
+        UpdateRecurrence();
         foreach (int day in new[]{1,2,3,4,5,6,0})
         {
             var box = new CheckBox {Content=((DayOfWeek)day).ToString()[..3],IsChecked=(mask & 1<<day)!=0};
-            box.Click += (_,_)=>{mask ^= 1<<day;dateBox.IsEnabled=mask==0;};
+            box.Click += (_,_)=>{mask ^= 1<<day;UpdateRecurrence();};
             weekDays.Children.Add(box);
         }
         var create = Button(creating ? "Add schedule" : "Save changes",()=>
@@ -300,7 +307,7 @@ public partial class Shell
                     Space(Field("Start",time),left:12),Space(Field("End",end),left:12))),
                 Field("What are you working on? (optional)",intention),
                 Space(fields,bottom:16),
-                Label("Repeat weekly  ·  Leave unchecked for a one-time session",13,"Muted",true),
+                repeatHint,
                 weekDays,Space(summary,top:10,bottom:14),
                 Pair(creating ? new Border() : new StackPanel {Orientation=Orientation.Horizontal,
                     Children={Button("Remove",()=>RemoveSchedule(edit))}},buttons)));

@@ -13,6 +13,14 @@ A local Windows 11 focus timer with named allowlists, scheduled sessions, a typi
 
 Closing the app sends it to the tray. Double-click the tray icon to reopen it. While focusing, **End early** requires typing the displayed passage. Pressing **Continue focusing** returns to the timer. Quit from the tray between sessions. Keep sign-in startup enabled for automatic window guarding. With per-user setup, quitting stops the scheduler until the next launch.
 
+### Profiles
+
+Each profile card shows its saved timing, color, icon and allowlist. **Start** begins a session immediately using that timing. **Edit** changes the profile. **Duplicate** opens an independent copy with the same timing, appearance and allowlist. Save the copy to keep it.
+
+Search for installed or running apps by name, or use **Browse** to select executables. Paste several domains or URLs separated by commas, spaces or new lines and click **Add sites**. Review the list before saving. Website rules apply to entire hosts, even when you enter a URL with a path.
+
+Windows supplies available app icons. Website initials appear by default. Only selecting **Load icon** and confirming contacts that host for its `/favicon.ico` over HTTPS. The request sends no browser cookies and follows no redirects. Icons stay in memory until you quit UltraFocus.
+
 ### Starting a session
 
 On **Focus**, choose a profile and a session preset. Add an optional intention of up to 120 characters. Select the allowlist summary to check apps and websites before starting. The estimated finish includes all breaks.
@@ -20,6 +28,7 @@ On **Focus**, choose a profile and a session preset. Add an optional intention o
 | Preset | Focus | Breaks |
 | --- | --- | --- |
 | Single round | Profile default or your chosen duration | None |
+| Profile default | Saved rounds and minutes for a multi-round profile | Saved break length |
 | Pomodoro | Four 25-minute rounds | Three 5-minute breaks |
 | Deep work | Two 50-minute rounds | One 10-minute break |
 | Custom | Your minutes and round count | Your break length |
@@ -27,6 +36,12 @@ On **Focus**, choose a profile and a session preset. Add an optional intention o
 Select **Custom** to reuse your own timing. Set minutes per round, rounds and break length, enter a name and click **Save preset**. Presets work across profiles. You can also start a custom session without saving it.
 
 During a session the sidebar disappears. The full timer shows your intention, round progress and next transition. Click the protection label to inspect the locked allowlist. **Today** counts elapsed focus from finished sessions, excluding breaks and missed time before joining a schedule. Sessions recorded by older builds only have elapsed totals, which can include breaks.
+
+### Finishing a session
+
+When a session finishes naturally, the summary shows focus time and completed rounds. If UltraFocus is minimized, click the notification or reopen the app to see it. Early exits and sessions immediately followed by another scheduled block skip this screen. Turn it off under **Settings → Preferences**.
+
+**Done** returns to Focus. **Start another session** immediately repeats the same profile and timing without carrying over the previous intention. If a schedule cannot be repeated as whole-minute rounds, **Set up another session** opens Focus with the profile defaults instead.
 
 ### Floating timer
 
@@ -38,7 +53,9 @@ In **Settings → When focus starts**, choose **Minimize to taskbar** (default) 
 
 ### Schedules, rounds and breaks
 
-Click a time range in the weekly calendar or **Edit** beside a saved schedule. Update the profile, date, times, optional intention, rounds, breaks or repeating weekdays. **Save changes** checks for conflicts before replacing the schedule. Editing a weekly schedule updates the whole series. **Cancel** keeps the original.
+In **Week**, click an empty slot to plan a session or click a colored block to edit it. Drag the block to move it or drag its top or bottom edge to resize in 15-minute steps. Press Escape during a drag to cancel. **Agenda** lists sessions by start date and offers **Edit** and **Remove** actions.
+
+Review the proposed times in the side panel. You can enter exact minutes, change the profile, add an intention or adjust rounds, breaks and repeating weekdays. Moving a recurring session to another day changes that weekday in the series. Time changes apply to every selected weekday. **Save changes** checks for conflicts before replacing the schedule. **Cancel** keeps the original.
 
 - **Focus** uses the selected duration for each round. Choose the total number of rounds and the break length. Four 25-minute rounds with three 5-minute breaks take 115 minutes.
 - **Schedule** uses local start and end times. Choose **24-hour** (default) or **AM/PM** above the weekly calendar or in **Settings → Preferences**. This also changes time entry, upcoming sessions and notifications. Each session gets its own time range. A **+1 day** marker means it ends after midnight.
@@ -104,6 +121,8 @@ The service owns session decisions through a versioned named pipe. The browser h
 
 ### Manual release checks
 
+- Duplicate a profile and edit its allowlist. Confirm the original stays intact. Test installed app search and the opt-in website icon prompt.
+- Move and resize a weekly session, cancel once, then save. Verify overnight blocks, both clock formats and Agenda. Check completion while minimized, repeat a session and disable summaries.
 - Verify installation, tray launch, a one-minute session, app minimization, normal expiry and early exit. Confirm paste and drag-and-drop do not fill the challenge. Test sleep, restart and conflicting schedules.
 - In both browsers test existing tabs, redirects, private permissions, disconnect and reconnect, exact hosts and subdomains. Confirm a timed pass ends with its session.
 - On an isolated compatible VM, test the optional launch diagnostic and confirm a disallowed executable and Store app cannot launch. Verify shell and recovery access, an unrelated user, automatic expiry, process failure, stale lease recovery and uninstall. Keep unverified policy deployments out of production.

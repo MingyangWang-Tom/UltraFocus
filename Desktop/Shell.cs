@@ -240,12 +240,12 @@ public partial class Shell : Window
                 }
                 if (name=="Profiles")
                 {
-                    var duplicate=Descendants(panel).OfType<Button>().First(x=>Equals(x.Content,"Duplicate"));
+                    var duplicate=Descendants(panel).OfType<Button>().Where(x=>Equals(x.Content,"Duplicate")).ElementAt(1);
                     duplicate.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     var form=(DockPanel)shell.Content;
                     form.Background=shell.Background;
                     Render(form,"ProfileEditor",1100,820);
-                    if(shell.draft==null || shell.data.Profiles.Any(p=>p.Id==shell.draft.Id) || shell.draft.Apps.Count!=1)
+                    if(shell.draft is not {Accent:1,Symbol:1,Rounds:2} || shell.data.Profiles.Any(p=>p.Id==shell.draft.Id) || shell.draft.Apps.Count!=1)
                         throw new InvalidOperationException("Profile duplication did not create an independent draft.");
                     shell.draft=null;
                 }
@@ -289,7 +289,7 @@ public partial class Shell : Window
                     var editor=(DockPanel)shell.Content;
                     editor.Background=shell.Background;
                     Render(editor,"EditSchedule",1100,790);
-                    if(shell.editingSchedule!=shell.data.Schedules[2] ||
+                    if(shell.editingSchedule!=shell.data.Schedules[2] with {Date=Monday(DateOnly.FromDateTime(DateTime.Today)).AddDays(3)} ||
                         !Descendants(editor).OfType<TextBox>().Any(x=>x.Text=="1:00"))
                         throw new InvalidOperationException("Overnight schedule did not open for editing.");
                     var format=Descendants(editor).OfType<ComboBox>().Single(x=>x.IsEnabled &&
@@ -318,6 +318,11 @@ public partial class Shell : Window
                     list.Background=shell.Background;
                     Render(list,"Agenda",1100,770);
                     if(!shell.agenda) throw new InvalidOperationException("Agenda switch failed.");
+                    Descendants(list).OfType<Button>().First(x=>Equals(x.Content,"+  Plan a session"))
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    if(shell.editingSchedule is not {Days:0,Time.Hour:9} slot || shell.data.Schedules.Any(s=>s.Id==slot.Id))
+                        throw new InvalidOperationException("Agenda did not open a new one-time session.");
+                    shell.editingSchedule=null;
                     shell.agenda=false;
                     shell.clockFormat=new(false);
                     shell.data.Schedules.Clear();

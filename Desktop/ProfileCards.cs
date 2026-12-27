@@ -81,7 +81,11 @@ public partial class Shell
             var iconRow=Pair(icons,counts);
             iconRow.MinHeight=26;
             if (p.Apps.Count+p.Sites.Count==0) icons.Children.Add(Label("No access selected",13,"Muted"));
-            var duplicate=Button("Duplicate",()=>EditProfile(p.Duplicate(CopyName(p))));
+            var duplicate=Button("Duplicate",()=>EditProfile(p.Duplicate(CopyName(p)) with
+            {
+                Accent=ProfileStyle(p,p.Accent,colors.Length),
+                Symbol=ProfileStyle(p,p.Symbol,symbols.Length)
+            }));
             var start=Button("Start",()=>
             {
                 UseProfile(p);

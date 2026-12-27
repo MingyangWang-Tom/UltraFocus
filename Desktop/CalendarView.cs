@@ -99,7 +99,7 @@ public partial class Shell
                 var item=new DockPanel();
                 item.Children.Add(Space(ProfileIcon(p),right:10));
                 item.Children.Add(detail);
-                var edit=Button("Edit",()=>EditSchedule(entry));
+                var edit=Button("Edit",()=>EditSchedule(entry with {Date=date}));
                 edit.ToolTip="Edit "+TimeRange(entry);
                 rows.Children.Add(Space(Card(Pair(item,Row(edit,Space(Button("Remove",()=>RemoveSchedule(entry)),left:6))),10,"Soft",10),bottom:6));
             }
@@ -190,6 +190,7 @@ public partial class Shell
     Button EventBlock(Schedule entry,DateOnly date,bool continued,Grid days,int offset,int length)
     {
         var profile=data.Profiles.Single(x=>x.Id==entry.ProfileId);
+        entry=entry with {Date=date};
         var block=Button("Edit",()=>EditSchedule(entry));
         block.VerticalAlignment=VerticalAlignment.Top;
         block.HorizontalContentAlignment=HorizontalAlignment.Stretch;
