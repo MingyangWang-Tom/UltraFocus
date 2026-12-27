@@ -49,6 +49,9 @@ using (var store = new Store(db))
     Check(store.Load().Active!.Passes.Single() == "docs.example.org", "recover active session and pass");
     focus.End(session.Id, session.Passage);
     Check(state.Active == null, "end early");
+    Check(state.History.Single().FocusBetween(session.Start,session.End)==TimeSpan.FromSeconds(10),
+        "only credit elapsed focus on early exit");
+    Reject(()=>focus.Start(profile.Id,5,intention:new string('x',121)), "reject oversized intention");
     var monday = new Schedule(Guid.NewGuid(), profile.Id, new(2026, 1, 5), new(23, 50), 2, 30);
     var tuesday = monday with { Id = Guid.NewGuid(), Days = 4, Time = new(0, 19) };
     focus.Save(monday);
@@ -125,8 +128,10 @@ using (var stop = new CancellationTokenSource())
     Check((await Pipe.Send(new("configure", Mode: Enforcement.WindowsPolicy))).Error != null, "reject unverified policy");
     var result = await Pipe.Send(new("configure", Mode: Enforcement.WindowGuard));
     Check(result.Data?.Mode == Enforcement.WindowGuard, "named pipe setup");
-    var active = await Pipe.Send(new("start", result.Data!.Profiles[0].Id, 1));
+    var active = await Pipe.Send(new("start", result.Data!.Profiles[0].Id, 1, Intention:"Desk task"));
     var web = await Pipe.Send(new("web", Browser: "edge"));
+    Check(active.Data!.Active!.Intention=="Desk task" && !Json.Write(web).Contains("Desk task"),
+        "keep manual intention out of browser responses");
     Check(web.Data == null && web.Web!.Id == active.Data!.Active!.Id, "browser receives only web state");
     Check((await Pipe.Send(new("status"))).Connected!.Length == 0, "unverified browser guarded");
     await Pipe.Send(new("web", Browser: "edge", Applied: web.Web!.Id));

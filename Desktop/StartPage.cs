@@ -177,7 +177,14 @@ public partial class Shell
         var next = data.Upcoming(DateTimeOffset.UtcNow,TimeZoneInfo.Local).FirstOrDefault();
         var upcoming = next==null ? "Plan a session" :
             data.Profiles.Single(x=>x.Id==next.Rule.ProfileId).Name+" · "+next.Start.ToLocalTime().ToString("ddd, MMM d")+" · "+clockFormat.Local(next.Start);
-        var schedule = Button("",()=>{page="Schedule";Draw();});
+        var schedule = Button("",()=>
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var monday = today.AddDays(-((int)today.DayOfWeek+6)%7);
+            week = next==null ? 0 : (DateOnly.FromDateTime(next.Start.LocalDateTime).DayNumber-monday.DayNumber)/7;
+            page="Schedule";
+            Draw();
+        });
         schedule.Content=Pair(Stack(Row(Space(Icon("\uE787"),right:8),Label(next==null?"Schedule":"Up next",14,"Muted",true)),
             Space(Label(upcoming,16,"Ink",true),top:8)),Icon("\uE76C","Muted",14));
         schedule.HorizontalContentAlignment=HorizontalAlignment.Stretch;

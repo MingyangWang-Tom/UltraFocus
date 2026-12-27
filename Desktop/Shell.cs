@@ -161,8 +161,6 @@ public partial class Shell : Window
     {
         Directory.CreateDirectory("artifacts");
         var shell = new Shell(true);
-        shell.rounds = 4;
-        shell.rhythm = "Pomodoro";
         shell.data.Mode = Enforcement.WindowGuard;
         shell.data.Profiles[0].Sites.Add(new("learn.microsoft.com"));
         shell.data.Profiles[0].Apps.Add(new("Code", @"C:\Apps\Code.exe"));
@@ -171,6 +169,8 @@ public partial class Shell : Window
             shell.Theme(dark);
             foreach (var name in new[] {"Focus","Profiles","Schedule","Settings","Active","Break","End early"})
             {
+                ComboBox Presets() => Descendants((DockPanel)shell.Content).OfType<ComboBox>().Single(x=>
+                    System.Windows.Automation.AutomationProperties.GetName(x)=="Session preset");
                 if (name=="Schedule")
                 {
                     Schedule Example(int days,int hour,int minutes) => new(Guid.NewGuid(),shell.data.Profiles[0].Id,
@@ -192,8 +192,15 @@ public partial class Shell : Window
                 Render(panel, name, 1100, 710);
                 if (name=="Focus")
                 {
-                    ComboBox Presets() => Descendants((DockPanel)shell.Content).OfType<ComboBox>().Single(x=>
-                        System.Windows.Automation.AutomationProperties.GetName(x)=="Session preset");
+                    if (shell.minutes!=25 || shell.rounds!=1)
+                        throw new InvalidOperationException("Initial profile duration not applied.");
+                    Presets().SelectedIndex=1;
+                    panel = (DockPanel)shell.Content;
+                    panel.Background=shell.Background;
+                    Render(panel,name,1100,710);
+                    if (shell.rounds!=4 || shell.breakMinutes!=5 ||
+                        !Descendants(panel).OfType<TextBlock>().Any(x=>x.Text=="25:00"))
+                        throw new InvalidOperationException("Pomodoro preview did not show the expected duration.");
                     Presets().SelectedIndex=2;
                     var setup = (DockPanel)shell.Content;
                     setup.Background=shell.Background;
@@ -211,8 +218,10 @@ public partial class Shell : Window
                         .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     if (shell.savedPresets.Single().Minutes!=50 || shell.rhythm!="My rhythm")
                         throw new InvalidOperationException("Custom preset not saved.");
+                    if (Json.Copy(shell.savedPresets).Single()!=shell.savedPresets.Single())
+                        throw new InvalidOperationException("Preset settings did not round-trip.");
                     shell.savedPresets.Clear();
-                    shell.rhythm="Pomodoro"; shell.minutes=25; shell.rounds=4; shell.breakMinutes=5;
+                    shell.rhythm="Single round"; shell.minutes=25; shell.rounds=1; shell.breakMinutes=5;
                 }
                 if (name=="Schedule")
                 {
@@ -269,6 +278,8 @@ public partial class Shell : Window
                         Render(face, size==TimerSize.Compact ? label : label+size, TimerWidth(size), (int)Math.Ceiling(face.DesiredSize.Height));
                     }
                     shell.ChangeTimer(new());
+                    var options = new TimerOptions(TimerSize.Detailed,75,false,"Example",0.2,0.7);
+                    if (Json.Copy(options)!=options) throw new InvalidOperationException("Timer settings did not round-trip.");
                     if (TimerOffset(15,500,20)!=0 || TimerOffset(488,500,20)!=500 || TimerOffset(160,500,20)!=160)
                         throw new InvalidOperationException("Timer snap boundary failed.");
                 }

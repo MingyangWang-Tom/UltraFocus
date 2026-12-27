@@ -13,9 +13,32 @@ A local Windows 11 focus timer with named allowlists, scheduled sessions, a typi
 
 Closing the app sends it to the tray. Double-click the tray icon to reopen it. While focusing, **End early** requires typing the displayed passage. Pressing **Continue focusing** returns to the timer. Quit from the tray between sessions. Keep sign-in startup enabled for automatic window guarding. With per-user setup, quitting stops the scheduler until the next launch.
 
-### Timer, rounds and breaks
+### Starting a session
 
-In **Settings → When focus starts**, choose **Minimize to taskbar** (default) or **Show a small timer**. Both manual and scheduled sessions minimize the main window. Drag the small timer by its left side to move it. Click **Open** or restore UltraFocus from the taskbar to return to the main view. During focus or a break, select **Small timer** or **Taskbar** at the top of the window to minimize immediately and remember that choice. The session keeps running.
+On **Focus**, choose a profile and a session preset. Add an optional intention of up to 120 characters. Select the allowlist summary to check apps and websites before starting. The estimated finish includes all breaks.
+
+| Preset | Focus | Breaks |
+| --- | --- | --- |
+| Single round | Profile default or your chosen duration | None |
+| Pomodoro | Four 25-minute rounds | Three 5-minute breaks |
+| Deep work | Two 50-minute rounds | One 10-minute break |
+| Custom | Your minutes and round count | Your break length |
+
+Select **Custom** to reuse your own timing. Set minutes per round, rounds and break length, enter a name and click **Save preset**. Presets work across profiles. You can also start a custom session without saving it.
+
+During a session the sidebar disappears. The full timer shows your intention, round progress and next transition. Click the protection label to inspect the locked allowlist. **Today** counts elapsed focus from finished sessions, excluding breaks and missed time before joining a schedule. Sessions recorded by older builds only have elapsed totals, which can include breaks.
+
+### Floating timer
+
+In **Settings → When focus starts**, choose **Minimize to taskbar** (default) or **Show a small timer**. Both manual and scheduled sessions minimize the main window. During focus or a break, select **Small timer** or **Taskbar** at the top of the window to minimize immediately and remember that choice.
+
+- Choose **Minimal** for just the countdown, **Compact** for the phase and round, or **Detailed** for the intention and next transition. The bar tracks the current phase.
+- Hover for controls, right-click for options or double-click to open the full window. Choose opacity and always-on-top behavior in Settings or the timer menu.
+- Drag to move the timer. It snaps near the edges and remembers its position on that display. Use **Reset position** in Settings to return to the top right of the primary display.
+
+### Schedules, rounds and breaks
+
+Click a time range in the weekly calendar or **Edit** beside a saved schedule. Update the profile, date, times, optional intention, rounds, breaks or repeating weekdays. **Save changes** checks for conflicts before replacing the schedule. Editing a weekly schedule updates the whole series. **Cancel** keeps the original.
 
 - **Focus** uses the selected duration for each round. Choose the total number of rounds and the break length. Four 25-minute rounds with three 5-minute breaks take 115 minutes.
 - **Schedule** uses local start and end times. Choose **24-hour** (default) or **AM/PM** above the weekly calendar or in **Settings → Preferences**. This also changes time entry, upcoming sessions and notifications. Each session gets its own time range. A **+1 day** marker means it ends after midnight.
@@ -29,7 +52,7 @@ The extension filters top-level HTTP(S) navigation, including existing tabs. A b
 
 A browser with no acknowledged connection is minimized during focus. A connection is tracked per browser family. An unconnected profile, guest window, private window or embedded web view can escape filtering. Use the extension everywhere you browse, and keep unsupported browsers off the allowlist. Internal browser pages, DNS, other network traffic and embedded frames are outside coverage.
 
-SQLite stores profiles, schedules, the current session and up to 100 past session summaries under `%LOCALAPPDATA%\UltraFocus` or `%ProgramData%\UltraFocus` for service setup. It does not keep a browsing log or store the text you type. Windows and the browser may keep their own logs.
+SQLite stores profiles, schedules, the current session and up to 100 past session summaries under `%LOCALAPPDATA%\UltraFocus` or `%ProgramData%\UltraFocus` for service setup. Manual intentions are stored with the active session. Scheduled intentions remain on the schedule. Neither goes into session history or browser messages. Presets and timer settings are per-user files in `%LOCALAPPDATA%\UltraFocus`. UltraFocus does not log browsing history or early-exit typing. Windows and the browser may keep their own logs.
 
 ## Optional service and launch prevention
 
