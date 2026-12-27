@@ -317,6 +317,22 @@ public partial class Shell : Window
                     Screen("RestoredTiming");
                     if(shell.timings.For(shell.selected).Name!="Pomodoro")
                         throw new InvalidOperationException("Profile switch lost timing.");
+                    Click("Timing Pomodoro");
+                    Screen("SavedTimings");
+                    Click("Edit Custom");
+                    setup=Screen("EditPomodoro");
+                    InputNamed("Focus minutes per round").Text="17";
+                    Click("Back");
+                    Screen("TimingBack");
+                    Click("Cancel");
+                    Screen("TimingCancel");
+                    if(shell.picker!=Picker.None || shell.timings.For(study.Id).Name!="Pomodoro")
+                        throw new InvalidOperationException("Cancelled edit changed selected timing.");
+                    Click("Timing Pomodoro");
+                    Screen("TimingReuse");
+                    Click("Select timing Writing");
+                    if(shell.timings.For(study.Id)!=shell.timings.Saved.Single())
+                        throw new InvalidOperationException("Named timing unavailable across profiles.");
                     shell.page="Schedule";
                     shell.NewSlot(DateTime.Today.AddDays(1).AddHours(11));
                     if(shell.editingSchedule is not { Minutes:25,Rounds:1,BreakMinutes:0 })

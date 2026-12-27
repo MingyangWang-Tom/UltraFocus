@@ -1,4 +1,4 @@
-# UltraFocus
+# <img src="Extension/icon-48.png" width="36" height="36" alt=""> UltraFocus
 
 A local Windows 11 focus timer with named allowlists, scheduled sessions, a typing challenge and a Chrome / Edge extension. The desktop app uses .NET 10, WPF and SQLite. No account or analytics.
 
@@ -15,7 +15,7 @@ Closing the app sends it to the tray. Double-click the tray icon to reopen it. W
 
 ### Profiles
 
-Each profile card shows its saved timing, color, icon and allowlist. **Start** begins a session immediately using that timing. **Edit** changes the profile. **Duplicate** opens an independent copy with the same timing, appearance and allowlist. Save the copy to keep it.
+Profiles control which apps and websites you can use. **Use profile** opens Focus so you can review the session before starting. **Edit** changes the profile. **Duplicate** opens an independent copy with the same appearance and allowlist. New and duplicated profiles start with Standard focus.
 
 Search for installed or running apps by name, or use **Browse** to select executables. Paste several domains or URLs separated by commas, spaces or new lines and click **Add sites**. Review the list before saving. Website rules apply to entire hosts, even when you enter a URL with a path.
 
@@ -23,17 +23,20 @@ Windows supplies available app icons. Website initials appear by default. Only s
 
 ### Starting a session
 
-On **Focus**, choose a profile and a session preset. Add an optional intention of up to 120 characters. Select the allowlist summary to check apps and websites before starting. The estimated finish includes all breaks.
+On **Focus**, select **Profile** to choose your allowlist and **Timing** to set the length, rounds and breaks. Switching profiles restores the last timing you chose for each one. Add an optional intention of up to 120 characters. Select **Review allowlist** to check apps and websites before starting. The large timer shows one focus round. The total and estimated finish include every break.
 
-| Preset | Focus | Breaks |
+| Timing | Focus | Breaks |
 | --- | --- | --- |
-| Single round | Profile default or your chosen duration | None |
-| Profile default | Saved rounds and minutes for a multi-round profile | Saved break length |
+| Quick focus | 15 minutes | None |
+| Standard focus | 25 minutes | None |
+| Deep work | 50 minutes | None |
 | Pomodoro | Four 25-minute rounds | Three 5-minute breaks |
-| Deep work | Two 50-minute rounds | One 10-minute break |
+| Deep work × 2 | Two 50-minute rounds | One 10-minute break |
 | Custom | Your minutes and round count | Your break length |
 
-Select **Custom** to reuse your own timing. Set minutes per round, rounds and break length, enter a name and click **Save preset**. Presets work across profiles. You can also start a custom session without saving it.
+Choose **Timing → Custom** and set minutes per round, rounds and break length. **Use timing** remembers those values for this profile. Enter a name and select **Save and use timing** to make the timing available to every profile. Removing a saved timing keeps its duration and rounds as Custom wherever it was selected.
+
+When you upgrade, UltraFocus imports existing presets and profile timings into `%LOCALAPPDATA%\UltraFocus\timings.json`. Matching timings share an entry, and unique profile timings appear under **Saved timings**. The original `presets.json` stays intact. Existing schedules retain their start and end times, rounds and breaks.
 
 During a session the sidebar disappears. The full timer shows your intention, round progress and next transition. Click the protection label to inspect the locked allowlist. **Today** counts elapsed focus from finished sessions, excluding breaks and missed time before joining a schedule. Sessions recorded by older builds only have elapsed totals, which can include breaks.
 
@@ -41,7 +44,7 @@ During a session the sidebar disappears. The full timer shows your intention, ro
 
 When a session finishes naturally, the summary shows focus time and completed rounds. If UltraFocus is minimized, click the notification or reopen the app to see it. Early exits and sessions immediately followed by another scheduled block skip this screen. Turn it off under **Settings → Preferences**.
 
-**Done** returns to Focus. **Start another session** immediately repeats the same profile and timing without carrying over the previous intention. If a schedule cannot be repeated as whole-minute rounds, **Set up another session** opens Focus with the profile defaults instead.
+**Done** returns to Focus. **Start another session** immediately repeats the same profile and timing without carrying over the previous intention. If a schedule cannot be repeated as whole-minute rounds, **Set up another session** opens Focus with that profile's last selected timing.
 
 ### Floating timer
 
@@ -61,7 +64,7 @@ Review the proposed times in the side panel. You can enter exact minutes, change
 - **Schedule** uses local start and end times. Choose **24-hour** (default) or **AM/PM** above the weekly calendar or in **Settings → Preferences**. This also changes time entry, upcoming sessions and notifications. Each session gets its own time range. A **+1 day** marker means it ends after midnight.
 - **Scheduled rounds** all finish by the selected end time, including breaks. For example, 9:00–10:55 fits those same four rounds. The preview divides the available focus time evenly, spreading leftover seconds across rounds. The full block can span up to 12 hours.
 - **Breaks** temporarily release app and website restrictions. The next round starts automatically with fresh permissions. There is no final break. The early-exit challenge cancels the entire remaining block, including during breaks.
-- Existing schedules continue as single rounds. Sleep and restarts keep the original deadline. An occurrence is skipped if a daylight-saving gap removes the start or end time or leaves less than one minute per focus round.
+- New calendar entries begin with a single 25-minute round. The schedule editor controls the entire block independently of the Timing card. Sleep and restarts keep the original deadline. An occurrence is skipped if a daylight-saving gap removes the start or end time or leaves less than one minute per focus round.
 
 ### Website behavior and privacy
 
@@ -119,8 +122,11 @@ The build runs the session, IPC, browser and simulated policy tests, publishes t
 
 The service owns session decisions through a versioned named pipe. The browser host accepts only website status, exception request and confirmation messages. The desktop UI uses the same engine in both modes. SQLite commits each state transition atomically.
 
+The app icon is drawn in `Design/UltraFocus.xaml`. After changing the artwork, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Design\Export-Icon.ps1` to regenerate the Windows ICO and extension PNGs. The generated icons are checked in.
+
 ### Manual release checks
 
+- Check the Start menu, taskbar, tray and browser extension icons at different display scales. Switch profiles, select different timings and relaunch to verify that both choices persist.
 - Duplicate a profile and edit its allowlist. Confirm the original stays intact. Test installed app search and the opt-in website icon prompt.
 - Move and resize a weekly session, cancel once, then save. Verify overnight blocks, both clock formats and Agenda. Check completion while minimized, repeat a session and disable summaries.
 - Verify installation, tray launch, a one-minute session, app minimization, normal expiry and early exit. Confirm paste and drag-and-drop do not fill the challenge. Test sleep, restart and conflicting schedules.
